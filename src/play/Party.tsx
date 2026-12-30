@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { Pencil, Plus, RotateCw, Shuffle, X } from 'lucide-react'
-import { Art, faces, saveGame } from './shared'
+import { Art, Avatar, saveGame } from './shared'
+import { seatAvatar, type AvatarName } from './avatars'
 import { dares, landingAngle, shuffle } from './challenges'
 import './social.css'
 
@@ -52,8 +53,8 @@ function pointerAngle(event: PointerEvent<HTMLButtonElement>) {
   return Math.atan2(event.clientY - bounds.y - bounds.height / 2, event.clientX - bounds.x - bounds.width / 2) * 180 / Math.PI
 }
 
-export default function Party() {
-  const [names, setNames] = useState(() => faces.map(name => name[0].toUpperCase() + name.slice(1)))
+export default function Party({ avatar }: { avatar: AvatarName }) {
+  const [names, setNames] = useState(['Mia', 'Jay', 'Leo', 'Sam'])
   const [angle, setAngle] = useState(45)
   const [spinning, setSpinning] = useState(false)
   const [winner, setWinner] = useState<number | null>(null)
@@ -125,7 +126,7 @@ export default function Party() {
           return <span className={`party-person${winner === i ? ' picked' : ''}`} key={i}
             style={{ left: `${50 + Math.sin(radians) * 39}%`, top: `${50 - Math.cos(radians) * 39}%` }}>
             <span className="party-face">
-              {i < faces.length ? <Art name={faces[i]} /> : Array.from(name)[0].toUpperCase()}
+              <Avatar name={seatAvatar(avatar, i)} />
             </span>
             <span className="party-name" title={name}>{name}</span>
           </span>

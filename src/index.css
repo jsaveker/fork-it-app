@@ -62,10 +62,11 @@ body::after { content:''; position:fixed; inset:0; pointer-events:none; backgrou
 .art-karaoke { background-position: 100% 0 }
 .art-think { background-size:200%; background-position: 0 96% }
 .art-movies { background-size:200%; background-position: 100% 96% }
-.art-mia,.art-leo,.art-jay,.art-sam { background-image: url('/images/tiles.webp'); background-size: 400% 200%; border-radius: 50% }
-.art-mia { background-position: 100% 0 }
-.art-jay { background-position: 66.667% 0 }
-.art-leo { background-position: 33.333% 0 }
+.avatar {
+  display: block; aspect-ratio: 1; border-radius: 50%;
+  background: var(--paper) url('/images/robots.webp') no-repeat; background-size: 400% 400%;
+  pointer-events: none
+}
 
 .header { height: var(--head); border-bottom: var(--line) solid }
 .bar { display: flex; align-items: center; gap: 8%; padding: 0 2.1%; height: 100%; max-width: 1840px; margin: auto; container-type: inline-size }
@@ -85,8 +86,8 @@ body::after { content:''; position:fixed; inset:0; pointer-events:none; backgrou
 .join svg { width:1.15em; height:1.15em; stroke-width:2.6 }
 .join:hover { background:var(--ink); color:var(--paper); border-color:var(--ink) }
 .portrait { border-left:2px solid; padding-left:1.5cqw }
-.portrait .art { width:calc(var(--head) * .77) }
-.portrait:hover .art { outline:3px solid var(--orange) }
+.portrait .avatar { width:calc(var(--head) * .77); box-shadow:0 0 0 2px var(--ink) }
+.portrait:hover .avatar { box-shadow:0 0 0 3px var(--orange) }
 .mobile-nav { display:none }
 .dialog {
   width: min(94%,480px); padding: 24px; max-height: 92svh; border-radius: 24px; color: var(--ink); background: var(--paper);
@@ -106,9 +107,21 @@ body::after { content:''; position:fixed; inset:0; pointer-events:none; backgrou
 .help .art { width:14%; flex-shrink:0 }
 .help div { font-size:16px; font-weight:560 }
 .help strong { display:block; font-size:20px; font-weight:820; margin-bottom:3px }
-.avatars { display:flex; justify-content:space-around; margin:28px 0 }
-.avatars button { width:19%; border-radius:50% }
-.avatars [aria-pressed=true] { outline:5px solid var(--orange); outline-offset:3px }
+.avatars {
+  display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:clamp(12px, 2.5svh, 20px);
+  width:min(100%, max(266px, 54svh), 390px); margin:24px auto 18px
+}
+.avatars button {
+  position: relative; border-radius:50%; box-shadow: 0 0 0 1px #0003;
+  transition: transform .15s, box-shadow .15s
+}
+.avatars button:hover { transform: translateY(-2px); box-shadow:0 0 0 2px var(--ink) }
+.avatars button[aria-pressed=true] { box-shadow:0 0 0 2px var(--paper), 0 0 0 5px var(--orange) }
+.avatars button:focus-visible { outline-offset:5px }
+.avatars svg {
+  position:absolute; right:-3px; bottom:-3px; width:max(20px, 33%); height:auto; padding:3%;
+  background: var(--ink); color:var(--paper); stroke-width:3.5; border-radius:50%
+}
 .games { width:min(94%,860px); margin:0 auto; padding:6vh 2% }
 .games h1 { font-size:clamp(54px,12vw,136px) }
 .games > p { font-size:clamp(16px,2vw,24px); margin-bottom:1.25em }
@@ -128,10 +141,10 @@ body::after { content:''; position:fixed; inset:0; pointer-events:none; backgrou
   .mobile-nav svg,.join svg { width:26px; height:26px; stroke-width:2.5 }
   .join span { display:none }
   .portrait { border:none; padding:0 }
-  .portrait .art { width:36px }
+  .portrait .avatar { width:36px }
   .account { gap:1vw }
 }
-@media (max-width:355px) { .wordmark { font-size:30px } .portrait .art { width:30px } }
+@media (max-width:355px) { .wordmark { font-size:30px } .portrait .avatar { width:30px } }
 @media (prefers-reduced-motion:reduce) {
   *, *::before, *::after { transition-duration:.001ms!important; animation-duration:.001ms!important; animation-iteration-count:1!important }
 }

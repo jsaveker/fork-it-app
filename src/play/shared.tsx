@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Check, Copy } from 'lucide-react'
+import { avatarPosition, type AvatarName } from './avatars'
 
 export const modes = {
   spin: { title: 'Spin it', art: 'spin', help: 'Enter two or more choices. While the fork spins, ask yourself which one you want to win.' },
@@ -10,10 +11,12 @@ export const modes = {
 } as const
 export type Mode = keyof typeof modes
 export const modeList = Object.keys(modes) as Mode[]
-export const faces = ['mia', 'jay', 'leo', 'sam'] as const
-export type Face = typeof faces[number]
 
-type Artwork = typeof modes[Mode]['art'] | Face | 'hero' | 'takes' | 'think' | 'bowling' | 'karaoke'
+export function Avatar({ name }: { name: AvatarName }) {
+  return <span className="avatar" aria-hidden="true" style={{ backgroundPosition: avatarPosition(name) }} />
+}
+
+type Artwork = typeof modes[Mode]['art'] | 'hero' | 'takes' | 'think' | 'bowling' | 'karaoke'
   | 'movies' | 'arcade' | 'album' | 'disco' | 'sofa' | 'fork'
 
 export function Art({ name, className = '' }: { name: Artwork, className?: string }) {

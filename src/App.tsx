@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, ArrowUpRight, LogIn, Menu, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ArrowUpRight, Check, LogIn, Menu, X } from 'lucide-react'
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { Art, faces, history, historyKey, modeList, modes, type Face } from './play/shared'
+import { Art, Avatar, history, historyKey, modeList, modes } from './play/shared'
+import { avatarFor, avatars, type AvatarName } from './play/avatars'
 import { ROOM_CODE, useRoom } from './play/rooms'
 import Battle from './play/Battle'
 import Party from './play/Party'
@@ -11,14 +12,13 @@ import { Home, Spin } from './play/Spin'
 
 type Panel = 'join' | 'how' | 'profile' | 'menu'
 
-function savedFace() {
-  try { return faces.find(f => f === localStorage.getItem('forkit.face')) || faces[0] }
-  catch { return faces[0] }
+function savedAvatar() {
+  try { return avatarFor(localStorage.getItem('forkit.face')) }
+  catch { return avatars[0] }
 }
 
-function Header() {
+function Header({ avatar, onSelect }: { avatar: AvatarName, onSelect: (name: AvatarName) => void }) {
   const [panel, setPanel] = useState<Panel>('menu')
-  const [face, setFace] = useState<Face>(savedFace)
   const [code, setCode] = useState('')
   const dialog = useRef<HTMLDialogElement>(null)
   const navigate = useNavigate()
@@ -51,7 +51,7 @@ function Header() {
       <nav>{nav}</nav>
       <div className="account">
         <button className="join" aria-label="Join room" onClick={() => show('join')}><LogIn /> <span>Join room</span></button>
-        <button className="portrait" aria-label="Change avatar" onClick={() => show('profile')}><Art name={face} /></button>
+        <button className="portrait" aria-label="Change avatar" title={avatar} onClick={() => show('profile')}><Avatar name={avatar} /></button>
       </div>
     </div>
     <dialog className="dialog panel" aria-labelledby="panel-title" ref={dialog}
@@ -75,13 +75,14 @@ function Header() {
           <button className="btn" disabled={!ROOM_CODE.test(code)}>Join room <ArrowRight /></button>
         </form>}
         {panel === 'profile' && <>
-          <p>Choose a face for this browser. Your votes stay anonymous.</p>
-          <div className="avatars">{faces.map(f => <button key={f} aria-label={'Use ' + f + ' avatar'} aria-pressed={face === f}
-            onClick={() => {
-              setFace(f)
-              try { localStorage.setItem('forkit.face', f) } catch { /* In-memory only */ }
-              close()
-            }}><Art name={f} /></button>)}</div>
+          <p>Pick a robot for this browser. Your votes stay anonymous.</p>
+          <div className="avatars">{avatars.map(name =>
+            <button key={name} title={name} aria-label={'Use ' + name + ' avatar'} aria-pressed={avatar === name}
+              onClick={() => { onSelect(name); close() }}>
+              <Avatar name={name} />
+              {avatar === name && <Check aria-hidden="true" />}
+            </button>
+          )}</div>
           <Link className="btn" to="/games" onClick={close}>My games <ArrowRight /></Link>
         </>}
         {panel === 'how' && <>
@@ -129,13 +130,18 @@ function Multiplayer({ mode }: { mode?: 'hot' | 'battle' }) {
 }
 
 export default function App() {
+  const [avatar, setAvatar] = useState<AvatarName>(savedAvatar)
+  function chooseAvatar(name: AvatarName) {
+    setAvatar(name)
+    try { localStorage.setItem('forkit.face', name) } catch { /* In-memory only */ }
+  }
   return <>
-    <Header />
+    <Header avatar={avatar} onSelect={chooseAvatar} />
     <main><Routes>
       <Route path="/" element={<Home />} />
       <Route path="/spin" element={<Spin />} />
       <Route path="/battle" element={<Multiplayer mode="battle" />} />
-      <Route path="/party" element={<Party />} />
+      <Route path="/party" element={<Party avatar={avatar} />} />
       <Route path="/hot" element={<Multiplayer mode="hot" />} />
       <Route path="/surprise" element={<Surprise />} />
       <Route path="/games" element={<Games />} />

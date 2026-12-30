@@ -11,6 +11,10 @@ run_worker_first = ["/sessions", "/sessions/*"]
 [observability]
 enabled = true
 
+[[routes]]
+pattern = "fork-it.cc"
+custom_domain = true
+
 # Provision production storage on the first production deploy.
 [[kv_namespaces]]
 binding = "SESSIONS_KV"

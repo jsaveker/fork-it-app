@@ -12,7 +12,7 @@ Five games for settling decisions and getting a group playing. The responsive we
 | [Hot takes](src/play/Hot.tsx) | Take turns voting on one device or share a room for secret votes. Reveal percentages, then move to the next question. |
 | [Surprise me](src/play/Surprise.tsx) | Choose a timed challenge, start the clock and mark it complete. Pause or draw a different card at any time between challenges. |
 
-**My games** keeps up to 30 recent results on this browser. Choose a result to open its game again. Unfinished single-device games reset when you leave. The avatar in the header is a local preference.
+**My games** keeps up to 30 recent results on this browser. Choose a result to open its game again. Unfinished single-device games reset when you leave. Select the robot in the header to choose from 16 avatars. Your choice stays in this browser and also appears in the first seat in Party mode.
 
 ## Local development
 
@@ -40,11 +40,11 @@ The [room Worker](workers/rooms.mjs) uses one SQLite-backed Durable Object per r
 
 Room views poll every four seconds during active play. Polling slows when idle or on errors and pauses in hidden tabs. Polls use Worker requests and Durable Object operations. Playing on a single device needs no room requests. The older poll API still uses KV.
 
-## Cloudflare previews
+## Cloudflare deployments
 
 The GitHub integration on the **fork-it-app** Worker builds branches from the repository root using `npm run build` and publishes preview versions with `npx wrangler preview`. The Worker serves the built client, with `/sessions` requests routed to the Worker first. Each branch preview has its own room namespace. The legacy preview KV binding in [wrangler.toml](wrangler.toml) uses the existing preview namespace and is separate from production.
 
-Push the feature branch and inspect the Cloudflare check for its preview link. Verify the games and a shared vote from two browsers on the same preview URL. The existing production deployment guard checks for the former planner and must be revisited before any future production rollout of this design. A preview requires no custom domain or DNS changes.
+Push the feature branch and inspect the Cloudflare check for its preview link. Verify the games and a shared vote from two browsers on the same preview URL. Merging into `main` runs `npx wrangler deploy` through the GitHub integration. The production Worker serves [fork-it.cc](https://fork-it.cc/) on the apex domain.
 
 ## License
 
