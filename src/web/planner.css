@@ -52,6 +52,7 @@
 .filters .down { width: 1.2em; margin-left: .1em; }
 .filters label:hover .down { color: #c93b00; }
 .home-controls .big-action { font-size: 5.2cqw; }
+.home-controls .big-action svg { width: 1.33em; height: 1.33em; }
 .home-controls .big-action > span { transform: scaleX(1.44); }
 .mascot { position: absolute; right: .8cqw; top: -.88cqw; width: 51cqw; }
 .mascot img { width: 100%; display: block; user-select: none; cursor: pointer; }
@@ -91,4 +92,23 @@
   .group-strip .faces { --size: 12cqw; }
   .group-strip strong { font-size: 6.32cqw; }
   .group-strip .invite, .group-strip .instructions { font-size: 4.5cqw; min-height: 44px; }
+}
+
+/* In portrait, give the controls the full width below the illustration. */
+@media (min-width: 761px) and (max-aspect-ratio: 1/1) {
+  .home-body { padding: 5cqw 4cqw; }
+  .home-heading { width: 54cqw; }
+  .home-heading .poster { font-size: 16cqw; transform: scaleX(.86); }
+  .home-heading p { font-size: 3.9cqw; margin: 1.5cqw 0 6.5cqw; }
+  .mascot { width: 44cqw; top: 1cqw; }
+  .home-controls { width: 100%; }
+  .modes { gap: 1.2cqw; }
+  .modes button { font-size: 2.85cqw; height: 7.8cqw; border-width: 2px; }
+  .filters { margin: 3.3cqw 0; }
+  .filters label { font-size: 3cqw; height: 6.6cqw; }
+  .filters label + label { padding-left: 4cqw; }
+  .home-controls .big-action { font-size: 8.8cqw; height: 13.4cqw; padding-inline: 4cqw; border-radius: 2.5cqw; }
+  .group-strip > div { padding: 2% 4%; }
+  .group-strip strong { font-size: 3.2cqw; }
+  .group-strip .invite, .group-strip .instructions { font-size: 2.1cqw; }
 }

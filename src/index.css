@@ -166,7 +166,7 @@ body::after, .sheet-content::after {
   letter-spacing: -.01em;
 }
 .big-action > span { transform: scaleX(1.23); transform-origin: left; -webkit-text-stroke: .02em; }
-.big-action svg { stroke-linecap: square; stroke-linejoin: miter; width: 1.13em; height: 1.13em; transition: transform .2s; }
+.big-action svg { stroke-linecap: butt; stroke-linejoin: miter; width: 1.13em; height: 1.13em; transition: transform .2s; }
 .big-action:enabled:hover { transform: translateY(-.15cqw); box-shadow: 0 1.07cqw #030303; }
 .big-action:enabled:active { transform: translateY(.55cqw); box-shadow: 0 .37cqw #030303; }
 .big-action.spin:hover svg { transform: rotate(32deg); }

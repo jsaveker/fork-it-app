@@ -47,7 +47,7 @@ Connect the Worker to `jsaveker/fork-it-app` through the Cloudflare GitHub integ
 
 Use a branch preview to check the site before releasing it from `main`. During the transition, the dashboard runs the deploy command only when `src/web/Planner.tsx` exists and [wrangler.toml](wrangler.toml) names the new Worker. This skips the previous app on `main`. After merging, use the plain deploy command above. The configuration leaves custom domains and DNS unchanged.
 
-Wrangler deploys the Vite client and voting Worker together and provisions the `SESSIONS_KV` binding automatically. The build needs permission to create KV namespaces. Branch previews use separate poll storage. Cloudflare hosting, builds and storage are subject to your account’s usage limits.
+Wrangler deploys the Vite client and voting Worker together and provisions the production `SESSIONS_KV` binding on first deploy. The build needs permission to create KV namespaces. Branch previews share the existing `forkit-sessions_preview` namespace, isolated from production. For another account, point `previews.kv_namespaces` at a test namespace in that account. Cloudflare hosting, builds and storage are subject to your account’s usage limits.
 
 Verify a preview by opening `/decide`, creating a group link and voting in a second browser. Check that the first browser shows the updated count.
 
