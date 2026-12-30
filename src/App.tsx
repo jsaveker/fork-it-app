@@ -30,7 +30,7 @@ export default function App() {
               element={
                 <>
                   <Profile />
-                  <LunchOptions />
+                  <LunchOptions key={user.id} profileId={user.id} />
                 </>
               }
             />

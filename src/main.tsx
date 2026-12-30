@@ -2,9 +2,6 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { ThemeProvider, createTheme, CssBaseline } from '@mui/material'
 import { BrowserRouter } from 'react-router-dom'
-import { LocationProvider } from './hooks/useLocation'
-import { RestaurantsProvider } from './hooks/useRestaurants'
-import { VotingProvider } from './hooks/VotingProvider'
 import { AuthProvider } from './contexts/AuthContext'
 import App from './App.tsx'
 import './index.css'
@@ -53,16 +50,10 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <BrowserRouter>
       <AuthProvider>
-        <LocationProvider>
-          <RestaurantsProvider>
-            <VotingProvider>
-              <ThemeProvider theme={theme}>
-                <CssBaseline />
-                <App />
-              </ThemeProvider>
-            </VotingProvider>
-          </RestaurantsProvider>
-        </LocationProvider>
+        <ThemeProvider theme={theme}>
+          <CssBaseline />
+          <App />
+        </ThemeProvider>
       </AuthProvider>
     </BrowserRouter>
   </React.StrictMode>,

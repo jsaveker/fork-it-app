@@ -1,99 +1,113 @@
+const DAY = 24 * 60 * 60;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const isId = value => typeof value === 'string' && UUID.test(value);
+const isName = value => typeof value === 'string' && value.trim() && value.length <= 100;
+
+// Bound streamed requests as well as those with a Content-Length header.
+async function readBody(request) {
+  if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json') {
+    return null;
+  }
+  if (!request.body) return null;
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  let size = 0;
+  let text = '';
+  try {
+    for await (const chunk of request.body) {
+      size += chunk.byteLength;
+      if (size > 32768) return null;
+      text += decoder.decode(chunk, { stream: true });
+    }
+    return JSON.parse(text + decoder.decode());
+  } catch {
+    return null;
+  }
+}
+
+async function readPoll(kv, id) {
+  const raw = await kv.get(`session:${id}`);
+  if (!raw) return null;
+  const poll = JSON.parse(raw);
+  if (poll.id !== id) return null;
+
+  // Pre-upgrade links used a global list. It is now read-only. Discard
+  // malformed legacy choices, unknown counters and individual vote selections.
+  if (poll.options === undefined && poll.expires === undefined) {
+    const options = JSON.parse(await kv.get('options') || '[]');
+    poll.options = options.filter(o => isId(o?.id) && isName(o.name))
+      .map(({ id, name }) => ({ id, name }));
+    poll.voters = Object.fromEntries(Object.keys(poll.voters).filter(isId).map(key => [key, true]));
+    poll.votes = Object.fromEntries(poll.options
+      .filter(o => Number.isSafeInteger(poll.votes[o.id]) && poll.votes[o.id] > 0)
+      .map(o => [o.id, poll.votes[o.id]]));
+    poll.expires = Math.ceil(Date.now() / 1000) + DAY;
+  }
+  if (!Number.isSafeInteger(poll.expires) || poll.expires <= Date.now() / 1000) return null;
+  return poll;
+}
+
+async function savePoll(kv, poll) {
+  // KV requires at least 60 seconds until expiry, even for a last-minute vote.
+  const expiration = Math.max(poll.expires, Math.ceil(Date.now() / 1000) + 61);
+  await kv.put(`session:${poll.id}`, JSON.stringify(poll), { expiration });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    const { pathname } = url;
-    const kv = env.SESSIONS_KV;
-    const cors = {
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type'
-    };
-
+    const origin = request.headers.get('Origin');
+    const headers = { 'Cache-Control': 'no-store', Vary: 'Origin' };
+    const json = (data, status = 200) => Response.json(data, { status, headers });
+    if (origin) {
+      if (origin !== url.origin && origin !== (env.APP_ORIGIN || 'https://fork-it.cc')) {
+        return json({ error: 'Origin not allowed' }, 403);
+      }
+      headers['Access-Control-Allow-Origin'] = origin;
+    }
     if (request.method === 'OPTIONS') {
-      return new Response(null, { headers: cors });
+      return new Response(null, { status: 204, headers: {
+        ...headers,
+        'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type',
+      } });
     }
 
-    async function jsonResponse(data, init = {}) {
-      return new Response(JSON.stringify(data), {
-        headers: { 'Content-Type': 'application/json', ...cors },
-        ...init
-      });
-    }
-
-    // Helper to get and parse options list
-    async function getOptions() {
-      const raw = await kv.get('options');
-      return raw ? JSON.parse(raw) : [];
-    }
-
-    // Routes
+    const kv = env.SESSIONS_KV;
+    const missing = () => json({ error: 'Poll not found' }, 404);
     try {
-      if (pathname === '/options' && request.method === 'GET') {
-        const options = await getOptions();
-        return jsonResponse(options);
-      }
-
-      if (pathname === '/options' && request.method === 'POST') {
-        const { name } = await request.json();
-        if (!name) return jsonResponse({ error: 'Name required' }, { status: 400 });
-        const options = await getOptions();
-        const option = { id: crypto.randomUUID(), name };
-        options.push(option);
-        await kv.put('options', JSON.stringify(options));
-        return jsonResponse(option, { status: 201 });
-      }
-
-      if (pathname.startsWith('/options/') && request.method === 'PUT') {
-        const id = pathname.split('/')[2];
-        const { name } = await request.json();
-        let options = await getOptions();
-        const idx = options.findIndex(o => o.id === id);
-        if (idx === -1) return jsonResponse({ error: 'Not found' }, { status: 404 });
-        options[idx].name = name || options[idx].name;
-        await kv.put('options', JSON.stringify(options));
-        return jsonResponse(options[idx]);
-      }
-
-      if (pathname.startsWith('/options/') && request.method === 'DELETE') {
-        const id = pathname.split('/')[2];
-        let options = await getOptions();
-        options = options.filter(o => o.id !== id);
-        await kv.put('options', JSON.stringify(options));
-        return jsonResponse({ success: true });
-      }
-
-      if (pathname === '/sessions' && request.method === 'POST') {
+      if (url.pathname === '/sessions' && request.method === 'POST') {
+        const names = (await readBody(request))?.options;
+        if (!Array.isArray(names) || names.length < 1 || names.length > 50 || !names.every(isName)) {
+          return json({ error: 'Provide 1–50 options of 1–100 characters each' }, 400);
+        }
         const id = crypto.randomUUID();
-        const session = { id, votes: {}, voters: {} };
-        await kv.put(`session:${id}`, JSON.stringify(session), { expirationTtl: 86400 });
-        return jsonResponse({ id }, { status: 201 });
+        const options = names.map(name => ({ id: crypto.randomUUID(), name: name.trim() }));
+        await savePoll(kv, { id, options, votes: {}, voters: {}, expires: Math.ceil(Date.now() / 1000) + DAY });
+        return json({ id }, 201);
       }
 
-      if (pathname.match(/^\/sessions\/[^/]+\/vote$/) && request.method === 'POST') {
-        const id = pathname.split('/')[2];
-        const { optionId, userId } = await request.json();
-        if (!optionId || !userId) return jsonResponse({ error: 'optionId and userId required' }, { status: 400 });
-        const data = await kv.get(`session:${id}`);
-        if (!data) return jsonResponse({ error: 'Session not found' }, { status: 404 });
-        const session = JSON.parse(data);
-        if (session.voters[userId]) return jsonResponse({ error: 'Already voted' }, { status: 400 });
-        session.voters[userId] = optionId;
-        session.votes[optionId] = (session.votes[optionId] || 0) + 1;
-        await kv.put(`session:${id}`, JSON.stringify(session), { expirationTtl: 86400 });
-        return jsonResponse(session);
-      }
+      const match = url.pathname.match(/^\/sessions\/([^/]+)\/(options|results|vote)$/);
+      if (!match || !isId(match[1])) return missing();
+      const [, id, action] = match;
+      if (request.method !== (action === 'vote' ? 'POST' : 'GET')) return missing();
 
-      if (pathname.match(/^\/sessions\/[^/]+\/results$/) && request.method === 'GET') {
-        const id = pathname.split('/')[2];
-        const data = await kv.get(`session:${id}`);
-        if (!data) return jsonResponse({ error: 'Session not found' }, { status: 404 });
-        const session = JSON.parse(data);
-        return jsonResponse(session.votes);
-      }
+      const ballot = action === 'vote' ? await readBody(request) : null;
+      const poll = await readPoll(kv, id);
+      if (!poll) return missing();
+      if (action === 'options') return json(poll.options);
+      if (action === 'results') return json(poll.votes);
 
-      return jsonResponse({ error: 'Not found' }, { status: 404 });
-    } catch (err) {
-      return jsonResponse({ error: err.message }, { status: 500 });
+      const { optionId, userId } = ballot || {};
+      if (!isId(userId) || !isId(optionId) || !poll.options.some(o => o.id === optionId)) {
+        return json({ error: 'Invalid ballot' }, 400);
+      }
+      if (Object.hasOwn(poll.voters, userId)) return json({ error: 'Already voted' }, 409);
+      poll.voters[userId] = true;
+      poll.votes[optionId] = (poll.votes[optionId] || 0) + 1;
+      await savePoll(kv, poll);
+      return json({ votes: poll.votes });
+    } catch {
+      return json({ error: 'Unable to process poll' }, 500);
     }
   }
 };

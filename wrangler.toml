@@ -3,8 +3,9 @@ compatibility_date = "2024-09-23"
 compatibility_flags = ["nodejs_compat_v2"]
 main = "workers/voting-api.mjs"
 
-# Specify that we're using ES modules
-
+[assets]
+not_found_handling = "single-page-application"
+run_worker_first = ["/sessions", "/sessions/*"]
 
 [observability]
 enabled = true
@@ -25,4 +26,4 @@ id = "054a532157ab4303bcba93e6ee2495d2"
 preview_id = "ea025c77f4ff4fa0bc5b7c3ff57f68d6"
 
 # Environment variables should be set in the Cloudflare dashboard
-# DO NOT put sensitive keys in this file 
+# DO NOT put sensitive keys in this file

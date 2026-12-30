@@ -7,6 +7,26 @@
 
 // Define the session structure
 const SESSION_EXPIRY = 24 * 60 * 60 * 1000; // 24 hours in milliseconds
+const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+// This legacy API uses a shared, unguessable UUID as the session capability.
+// Never pass other namespace keys or non-string JSON values through to KV.
+async function readSession(kv, id) {
+  if (typeof id !== 'string' || !SESSION_ID.test(id)) return null;
+  const raw = await kv.get(id);
+  if (!raw) return null;
+  const session = JSON.parse(raw);
+  if (session?.id !== id || !Array.isArray(session.restaurants) || !Array.isArray(session.votes)
+      || !Number.isSafeInteger(session.expires) || session.expires <= Date.now()) return null;
+  return session;
+}
+
+async function saveSession(kv, session) {
+  // KV requires at least 60 seconds of TTL. Reads enforce the exact deadline
+  // even when a vote is written in the last minute of the session.
+  const expiration = Math.max(Math.ceil(session.expires / 1000), Math.ceil(Date.now() / 1000) + 61);
+  await kv.put(session.id, JSON.stringify(session), { expiration });
+}
 
 // Helper function to generate a unique ID
 function generateId() {
@@ -29,9 +49,15 @@ function createSession(name) {
 // Main request handler
 export default {
   async fetch(request, env) {
-    // Set CORS headers
+    const url = new URL(request.url);
+    const origin = request.headers.get('Origin');
+    if (origin && origin !== url.origin && origin !== (env.APP_ORIGIN || 'https://fork-it.cc')) {
+      return Response.json({ error: 'Origin not allowed' }, { status: 403 });
+    }
     const corsHeaders = {
-      'Access-Control-Allow-Origin': '*',
+      'Cache-Control': 'no-store',
+      'Vary': 'Origin',
+      ...(origin && { 'Access-Control-Allow-Origin': origin }),
       'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type',
     };
@@ -44,15 +70,18 @@ export default {
     }
 
     // Parse the URL to get the path and query parameters
-    const url = new URL(request.url);
     const path = url.pathname;
     const params = Object.fromEntries(url.searchParams);
 
     // Get the KV namespace for storing sessions
     const SESSIONS = env.SESSIONS_KV;
     
-    // Get the Google Places API key from environment variables
+    // Enable only behind an access-controlled gateway with a quota policy.
     const GOOGLE_PLACES_API_KEY = env.GOOGLE_PLACES_API_KEY;
+    if (['/geocode', '/restaurants', '/places/nearby', '/autocomplete'].includes(path)
+        && (env.ENABLE_LEGACY_GOOGLE_PROXY !== 'true' || !GOOGLE_PLACES_API_KEY)) {
+      return Response.json({ error: 'Not found' }, { status: 404, headers: corsHeaders });
+    }
 
     try {
       // Handle different endpoints
@@ -73,7 +102,7 @@ export default {
           }
           
           // Use Google Geocoding API to convert ZIP code to coordinates
-          const geocodeUrl = `https://maps.googleapis.com/maps/api/geocode/json?address=${zipCode}&key=${GOOGLE_PLACES_API_KEY}`;
+          const geocodeUrl = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(zipCode)}&key=${GOOGLE_PLACES_API_KEY}`;
           const geocodeResponse = await fetch(geocodeUrl);
           
           if (!geocodeResponse.ok) {
@@ -174,7 +203,7 @@ export default {
         const session = createSession(body.name);
         
         // Store the session in KV
-        await SESSIONS.put(session.id, JSON.stringify(session));
+        await saveSession(SESSIONS, session);
         
         return new Response(JSON.stringify(session), {
           headers: {
@@ -183,65 +212,27 @@ export default {
           },
         });
       } 
-      else if (path === '/sessions' && request.method === 'GET') {
-        // Get all sessions (for admin purposes)
-        const sessions = [];
-        const list = await SESSIONS.list();
-        
-        for (const key of list.keys) {
-          const sessionData = await SESSIONS.get(key.name);
-          if (sessionData) {
-            sessions.push(JSON.parse(sessionData));
-          }
+      else if (path.startsWith('/sessions/') && ['GET', 'PUT', 'DELETE'].includes(request.method)) {
+        // Finish receiving edits before checking that the session is still active.
+        const body = request.method === 'PUT' ? await request.json().catch(() => null) : null;
+        const session = await readSession(SESSIONS, path.slice('/sessions/'.length));
+        if (!session) {
+          return Response.json({ error: 'Session not found' }, { status: 404, headers: corsHeaders });
         }
-        
-        return new Response(JSON.stringify(sessions), {
-          headers: {
-            'Content-Type': 'application/json',
-            ...corsHeaders,
-          },
-        });
-      }
-      else if (path.startsWith('/sessions/') && request.method === 'GET') {
-        // Get a specific session by ID
-        const sessionId = path.split('/')[2];
-        const sessionData = await SESSIONS.get(sessionId);
-        
-        if (!sessionData) {
-          return new Response(JSON.stringify({ error: 'Session not found' }), {
-            status: 404,
-            headers: {
-              'Content-Type': 'application/json',
-              ...corsHeaders,
-            },
-          });
+        if (request.method === 'GET') {
+          return Response.json(session, { headers: corsHeaders });
         }
-        
-        return new Response(sessionData, {
-          headers: {
-            'Content-Type': 'application/json',
-            ...corsHeaders,
-          },
-        });
-      }
-      else if (path.startsWith('/sessions/') && request.method === 'PUT') {
-        // Update a session
-        const sessionId = path.split('/')[2];
-        const sessionData = await SESSIONS.get(sessionId);
-        
-        if (!sessionData) {
-          return new Response(JSON.stringify({ error: 'Session not found' }), {
-            status: 404,
-            headers: {
-              'Content-Type': 'application/json',
-              ...corsHeaders,
-            },
-          });
+        if (request.method === 'DELETE') {
+          await SESSIONS.delete(session.id);
+          return Response.json({ success: true }, { headers: corsHeaders });
         }
-        
-        const body = await request.json();
-        const session = JSON.parse(sessionData);
-        
+
+        if (!body || typeof body !== 'object' || Array.isArray(body)
+            || (body.restaurants !== undefined && !Array.isArray(body.restaurants))
+            || (body.votes !== undefined && !Array.isArray(body.votes))) {
+          return Response.json({ error: 'Invalid session data' }, { status: 400, headers: corsHeaders });
+        }
+
         // Update session properties
         if (body.name) session.name = body.name;
         if (body.restaurants) session.restaurants = body.restaurants;
@@ -251,26 +242,8 @@ export default {
         session.expires = Date.now() + SESSION_EXPIRY;
         
         // Save the updated session
-        await SESSIONS.put(sessionId, JSON.stringify(session));
-        
-        return new Response(JSON.stringify(session), {
-          headers: {
-            'Content-Type': 'application/json',
-            ...corsHeaders,
-          },
-        });
-      }
-      else if (path.startsWith('/sessions/') && request.method === 'DELETE') {
-        // Delete a session
-        const sessionId = path.split('/')[2];
-        await SESSIONS.delete(sessionId);
-        
-        return new Response(JSON.stringify({ success: true }), {
-          headers: {
-            'Content-Type': 'application/json',
-            ...corsHeaders,
-          },
-        });
+        await saveSession(SESSIONS, session);
+        return Response.json(session, { headers: corsHeaders });
       }
       else if (path === '/vote' && request.method === 'POST') {
         // Handle voting
@@ -286,9 +259,8 @@ export default {
           });
         }
         
-        const sessionData = await SESSIONS.get(sessionId);
-        
-        if (!sessionData) {
+        const session = await readSession(SESSIONS, sessionId);
+        if (!session) {
           return new Response(JSON.stringify({ error: 'Session not found' }), {
             status: 404,
             headers: {
@@ -297,8 +269,6 @@ export default {
             },
           });
         }
-        
-        const session = JSON.parse(sessionData);
         
         // Find the vote for this restaurant
         let restaurantVote = session.votes.find(v => v.restaurantId === restaurantId);
@@ -325,7 +295,7 @@ export default {
         }
         
         // Save the updated session
-        await SESSIONS.put(sessionId, JSON.stringify(session));
+        await saveSession(SESSIONS, session);
         
         return new Response(JSON.stringify(session), {
           headers: {
@@ -348,9 +318,8 @@ export default {
           });
         }
         
-        const sessionData = await SESSIONS.get(sessionId);
-        
-        if (!sessionData) {
+        const session = await readSession(SESSIONS, sessionId);
+        if (!session) {
           return new Response(JSON.stringify({ error: 'Session not found' }), {
             status: 404,
             headers: {
@@ -360,8 +329,6 @@ export default {
           });
         }
         
-        const session = JSON.parse(sessionData);
-        
         // Check if restaurant already exists in the session
         if (!session.restaurants.some(r => r.id === restaurant.id)) {
           session.restaurants.push(restaurant);
@@ -370,7 +337,7 @@ export default {
           session.expires = Date.now() + SESSION_EXPIRY;
           
           // Save the updated session
-          await SESSIONS.put(sessionId, JSON.stringify(session));
+          await saveSession(SESSIONS, session);
         }
         
         return new Response(JSON.stringify(session), {
@@ -382,17 +349,6 @@ export default {
       }
       else if (path === '/places/nearby' && request.method === 'POST') {
         // Handle Google Places API requests
-        if (!GOOGLE_PLACES_API_KEY) {
-          console.error('Google Places API key is not configured');
-          return new Response(JSON.stringify({ error: 'Google Places API key is not configured' }), {
-            status: 500,
-            headers: {
-              'Content-Type': 'application/json',
-              ...corsHeaders,
-            },
-          });
-        }
-        
         const { latitude, longitude, radius, filters } = await request.json();
 
         const minRating = filters?.minRating ?? filters?.rating ?? 0;
@@ -400,7 +356,6 @@ export default {
         const maxPrice = filters?.maxPrice ?? (Array.isArray(filters?.priceLevel) ? Math.max(...filters.priceLevel) : 4);
         
         if (!latitude || !longitude || !radius) {
-          console.error('Missing required parameters:', { latitude, longitude, radius });
           return new Response(JSON.stringify({ error: 'Missing required parameters' }), {
             status: 400,
             headers: {
@@ -430,12 +385,8 @@ export default {
         const response = await fetch(placesApiUrl);
         
         if (!response.ok) {
-          console.error('Google Places API request failed:', response.status, response.statusText);
-          const errorText = await response.text();
-          console.error('Error response:', errorText);
-          return new Response(JSON.stringify({ 
-            error: 'Failed to fetch restaurants from Google Places API',
-            details: errorText
+          return new Response(JSON.stringify({
+            error: 'Failed to fetch restaurants from Google Places API'
           }), {
             status: 500,
             headers: {
@@ -462,10 +413,8 @@ export default {
         
         // Handle other non-OK statuses as errors
         if (data.status !== 'OK') {
-          console.error('Google Places API error:', data.status, data.error_message);
-          return new Response(JSON.stringify({ 
-            error: `Google Places API error: ${data.status}`,
-            details: data.error_message
+          return new Response(JSON.stringify({
+            error: 'Failed to fetch restaurants from Google Places API'
           }), {
             status: 500,
             headers: {
@@ -533,7 +482,13 @@ export default {
         }
 
         // Use Google Places API to search for restaurants
-        const searchUrl = `https://maps.googleapis.com/maps/api/place/nearbysearch/json?location=${lat},${lng}&radius=${radius || 1500}&type=restaurant&key=${GOOGLE_PLACES_API_KEY}`;
+        const query = new URLSearchParams({
+          location: `${lat},${lng}`,
+          radius: radius || '1500',
+          type: 'restaurant',
+          key: GOOGLE_PLACES_API_KEY,
+        });
+        const searchUrl = `https://maps.googleapis.com/maps/api/place/nearbysearch/json?${query}`;
         const searchResponse = await fetch(searchUrl);
         
         if (!searchResponse.ok) {
@@ -638,9 +593,8 @@ export default {
           ...corsHeaders,
         },
       });
-    } catch (error) {
-      // Handle any errors
-      return new Response(JSON.stringify({ error: error.message }), {
+    } catch {
+      return new Response(JSON.stringify({ error: 'Internal server error' }), {
         status: 500,
         headers: {
           'Content-Type': 'application/json',
