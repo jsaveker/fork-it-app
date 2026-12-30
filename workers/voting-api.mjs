@@ -1,3 +1,5 @@
+import { handleRoom } from './rooms.mjs';
+
 const DAY = 24 * 60 * 60;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const isId = value => typeof value === 'string' && UUID.test(value);
@@ -58,8 +60,9 @@ export default {
     const origin = request.headers.get('Origin');
     const headers = { 'Cache-Control': 'no-store', Vary: 'Origin' };
     const json = (data, status = 200) => Response.json(data, { status, headers });
+    const isRoom = url.pathname === '/sessions/rooms' || url.pathname.startsWith('/sessions/rooms/');
     if (origin) {
-      if (origin !== url.origin && origin !== (env.APP_ORIGIN || 'https://fork-it.cc')) {
+      if (origin !== url.origin && (isRoom || origin !== (env.APP_ORIGIN || 'https://fork-it.cc'))) {
         return json({ error: 'Origin not allowed' }, 403);
       }
       headers['Access-Control-Allow-Origin'] = origin;
@@ -75,6 +78,11 @@ export default {
     const kv = env.SESSIONS_KV;
     const missing = () => json({ error: 'Poll not found' }, 404);
     try {
+      if (isRoom) {
+        const body = request.method === 'POST' ? await readBody(request) : null;
+        return await handleRoom(request, url.pathname, body, kv, json);
+      }
+
       if (url.pathname === '/sessions' && request.method === 'POST') {
         const names = (await readBody(request))?.options;
         if (!Array.isArray(names) || names.length < 1 || names.length > 50 || !names.every(isName)) {
@@ -107,7 +115,7 @@ export default {
       await savePoll(kv, poll);
       return json({ votes: poll.votes });
     } catch {
-      return json({ error: 'Unable to process poll' }, 500);
+      return json({ error: isRoom ? 'Room unavailable. Please try again.' : 'Unable to process poll' }, 500);
     }
   }
 };
