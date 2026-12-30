@@ -1,0 +1,44 @@
+.hot { min-height:var(--stage); display:grid; place-items:center; background:var(--orange); overflow:clip }
+.hot-frame { width:min(100%,max(1030px,calc(var(--stage) * 1.64)),1720px); container-type:inline-size }
+.hot-body { display:grid; grid-template-columns:49% 51%; grid-template-rows:auto auto auto; align-items:center; padding:1.6cqw 2.2cqw 2.2cqw }
+.hot-badge { display:flex; align-items:center; gap:.4em; font:400 2.9cqw/1 var(--display); text-transform:uppercase; letter-spacing:.025em }
+.hot-badge .art { width:5.9cqw }
+.hot h1 { font:400 8.56cqw/1.06 var(--display); text-transform:uppercase; letter-spacing:-.018em; transform:scaleY(1.21); margin:2.3cqw 0; overflow-wrap:anywhere; -webkit-text-stroke:.012em }
+.hot h1.long { font-size:7.25cqw; transform:scaleY(1.12) }
+.hot-mascot { grid-area:1 / 2 / 4 / 3; width:110%; justify-self:center; transform:scaleY(1.06) }
+.hot-controls { font-size:2.27cqw; font-weight:810; letter-spacing:-.04em; z-index:1; align-self:start }
+.hot-controls p { font-size:.75em; margin-top:.6em }
+.hot-controls h2 { font-size:1.6em; letter-spacing:-.055em }
+.hot-controls .btn { width:94%; min-height:7.5cqw; font-size:4.65cqw; text-transform:uppercase; padding:.2em .55em; border-radius:1.6cqw }
+.hot-controls .btn svg { width:1em; height:1em; stroke-width:3 }
+.hot-controls .btn:disabled { opacity:1; color:#ffdec5 }
+.hot-controls .text-action { font-size:.8em; margin-top:.6em }
+.hot-meta { display:flex; align-items:center; flex-wrap:wrap; gap:1em; margin:1.4cqw 0; min-height:4.2cqw; font-size:.85em }
+.hot-meta :is(button,span) { display:inline-flex; align-items:center; gap:.3em; min-height:40px }
+.hot-meta button:hover { text-decoration:underline }
+.hot-meta svg,.vote-choices svg { width:1em; height:1em; stroke-width:3 }
+.vote-choices { display:grid; grid-template-columns:1fr 1fr; gap:.52em; margin-top:.55em; width:94% }
+.vote-choices button { border:var(--line) solid; padding:.6em .3em; border-radius:.75em; font-weight:850; overflow-wrap:anywhere }
+.vote-choices button[aria-pressed=true] { background:var(--paper); box-shadow:0 4px }
+.vote-choices button:hover { background:#faf4eb9c }
+.breakdown { display:grid; gap:.4em }
+.vote-bar { display:grid; grid-template-columns:1fr 2.65em; gap:.4em; align-items:center }
+.vote-bar > div { display:grid; background:var(--paper); border-radius:99px; padding:.12em; border:var(--line) solid }
+.vote-bar span { grid-area:1/1; padding:.23em .85em; font-size:1.31em; line-height:1.1; overflow-wrap:anywhere; border-radius:99px }
+.vote-bar span + span { background:var(--ink); color:var(--paper); animation:fill .45s ease-out }
+.vote-bar strong { font:400 1.58em/1 var(--display) }
+@keyframes fill { from {clip-path:inset(0 100% 0 0 round 99px)} }
+@media(max-width:760px){
+  .hot-frame { max-width:520px }
+  .hot-body { display:flex; flex-direction:column; padding:4cqw 5cqw 6cqw; text-align:center }
+  .hot-badge { font-size:5.5cqw }
+  .hot-badge .art { width:11cqw }
+  .hot h1,.hot h1.long { font-size:clamp(38px,min(16.9cqw,8.75svh),82px); margin:3cqw 0; transform:scaleY(1.08); text-wrap:balance; line-height:1.02 }
+  .hot-mascot { width:min(78cqw,35svh); transform:none }
+  .hot-controls { font-size:clamp(20px,5.5cqw,28px); width:100% }
+  .hot-controls .btn { width:100%; padding:.4em .7em; border-radius:14px; font-size:7.2cqw }
+  .hot-meta { justify-content:center; margin:1.6cqw 0; gap:3cqw }
+  .hot-meta .room-link { font-size:.9em }
+  .vote-choices { width:100% }
+  .vote-bar span { text-align:left; font-size:1em }
+}

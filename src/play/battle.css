@@ -1,0 +1,271 @@
+.battle {
+  min-height: var(--stage);
+  display: grid;
+  place-items: center;
+  overflow: clip;
+  text-align: center;
+}
+.battle-layout {
+  container-type: inline-size;
+  width: min(100%, max(1080px, calc(var(--stage) * 1.67)), 1820px);
+  display: grid;
+  grid-template-columns: 33% minmax(0, 1fr);
+  padding-block: 1.45em;
+}
+.battle :is(h1, h2, h3, p, ol) { margin: 0 }
+.battle-side {
+  border-right: max(2px, .2cqw) solid #fff5e966;
+  padding: .6cqw 2cqw .6cqw 2.6cqw;
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  justify-content: space-evenly;
+  gap: 1.6cqw;
+  text-align: left;
+  min-width: 0;
+}
+.battle-brand h1, .battle-stage h2, .battle-setup h2 {
+  font: 400 11.1cqw/.99 var(--display);
+  letter-spacing: -.025em;
+  text-transform: uppercase;
+}
+.battle-brand h1 > span { display: block; transform-origin: left center; transform: scaleY(1.1) }
+.battle-brand h1 > span + span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14.8cqw;
+  color: var(--orange);
+  transform: none;
+}
+.battle-brand h1 > span + span > span { width: 15cqw }
+.battle-brand h2 {
+  font: inherit;
+  font-size: max(2.7cqw, 20px);
+  font-weight: 850;
+  line-height: 1.1;
+  letter-spacing: -.045em;
+  overflow-wrap: anywhere;
+}
+.battle-tree { display: flex; align-items: center }
+.battle-tree ol {
+  padding: 0;
+  flex: 1;
+  display: grid;
+  grid-auto-rows: 1fr;
+  list-style: none;
+  min-width: 0;
+}
+.battle-tree li {
+  display: grid;
+  place-content: center;
+  text-align: center;
+  overflow-wrap: anywhere;
+  min-height: max(4.4cqw, 42px);
+  margin-block: .45cqw;
+  padding: .4cqw;
+  font-size: max(15px, 2.3cqw);
+  font-weight: 850;
+  letter-spacing: -.04em;
+  line-height: 1.05;
+  border: max(2px, .3cqw) solid #fdf2e6a1;
+  border-radius: max(10px, 1.3cqw);
+}
+.battle-tree.compact li {
+  font-size: max(14px, 1.25cqw);
+  min-height: max(24px, 2.55cqw);
+  border-width: 2px;
+  border-radius: 8px;
+  margin-block: .2cqw;
+}
+.battle-tree li.current { border-color: var(--orange) }
+.battle-tree li:has(s) { opacity: .45 }
+.battle-tree svg:first-of-type { width: 23%; align-self: stretch; fill: none; stroke: currentColor }
+.battle-tree path {
+  vector-effect: non-scaling-stroke;
+  stroke-width: max(2px, .28cqw);
+  stroke-linejoin: round;
+}
+.battle-tree::after {
+  content: "";
+  height: max(2px, .28cqw);
+  width: 7%;
+  background: currentColor;
+  order: 1;
+}
+.battle-tree svg:last-child { width: 16%; height: auto; order: 2 }
+.battle-stage {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: .75cqw;
+  padding-inline: 3.65cqw;
+  min-width: 0;
+}
+.battle-round {
+  font-size: max(14px, 2cqw);
+  color: var(--orange);
+  font-weight: 950;
+  line-height: 1.2;
+  text-transform: uppercase;
+  letter-spacing: .35em;
+}
+.battle-stage h2 { font-size: 10.4cqw; margin-top: .4cqw }
+.battle-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  position: relative;
+  gap: 3.6cqw;
+}
+.battle-pick {
+  display: grid;
+  grid-template-rows: 28cqw 1fr;
+  gap: 1cqw;
+  color: inherit;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  min-width: 0;
+}
+.battle-pick:disabled { opacity: 1 }
+.battle-object {
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+}
+.battle-art { width: 100%; max-height: 100%; transition: transform .22s }
+.battle-medal {
+  position: relative;
+  display: grid;
+  width: 77%;
+  aspect-ratio: 1;
+  place-items: center;
+  border-radius: 50%;
+  background: linear-gradient(155deg, #fff, #a5a3a1 43%, #fcf6ed 55%, #6e6762 95%);
+  box-shadow: inset 0 0 0 .3cqw #fff9, inset 0 0 0 .7cqw #222a, 0 .6cqw #555, 0 1cqw 3cqw #000;
+  font: 400 12cqw/1 var(--display);
+  color: var(--ink);
+  transform: rotate(-12deg);
+  transition: scale .2s;
+}
+.battle-pick:nth-child(2) .battle-medal { transform: rotate(12deg); background: linear-gradient(155deg, #ffdc91, var(--orange) 55%, #af2801) }
+.battle-medal svg { position: absolute; top: 2%; right: 0; width: 20%; height: auto; color: var(--paper); fill: currentColor }
+.battle .battle-label {
+  width: 100%;
+  font-size: 4.1cqw;
+  line-height: 1;
+  min-height: 6.2cqw;
+  padding: .8cqw 1.5cqw;
+  text-align: left;
+  overflow-wrap: anywhere;
+  gap: .5cqw;
+  text-transform: uppercase;
+  align-items: center;
+}
+.battle-label span { min-width: 0 }
+.battle .battle-label.long { font-size: max(20px, 2.5cqw) }
+.battle-label svg { flex: none; height: .95em; width: .95em; stroke-width: 3.5 }
+.battle-label strong { display: inline-flex; align-items: center; gap: .2em; font-size: .8em }
+.battle-label.out { background: var(--paper); opacity: .78 }
+.battle-versus {
+  position: absolute;
+  left: 50%;
+  top: 14cqw;
+  color: var(--orange);
+  font: 400 8cqw/1 var(--display);
+  letter-spacing: -.04em;
+  text-shadow: 0 .4cqw .8cqw #000;
+  transform: translate(-50%, -50%) skew(-16deg) rotate(-12deg);
+  pointer-events: none;
+}
+.battle-tools, .battle-tool {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: .45em;
+  font-size: inherit;
+  font-weight: 800;
+  letter-spacing: -.025em;
+}
+.battle-tools {
+  flex-wrap: wrap;
+  font-size: clamp(15px, 1.8cqw, 30px);
+  gap: .8em;
+  margin-top: 1.8cqw;
+}
+.battle-tool {
+  background: transparent;
+  color: inherit;
+  border-radius: .72em;
+  border: .105em solid;
+  padding: .35em .85em;
+  min-height: 42px;
+}
+.battle-tool svg { width: 1.05em; height: auto; stroke-width: 2.8 }
+.battle-champ { display: grid; justify-items: center; gap: max(16px, 1.4cqw) }
+.battle-champ > div { min-width: 0; display: grid; justify-items: center; gap: max(8px, 1cqw) }
+.battle-champ h2 { font-size: 7.8cqw }
+.battle-champ [role=status] > span { width: 25cqw }
+.battle-champ h3 { font-size: max(36px, 4.4cqw); overflow-wrap: anywhere; letter-spacing: -.05em; line-height: 1 }
+.battle-champ .btn { min-width: 65% }
+.battle-setup form, .battle-setup label { display: grid; gap: 1em }
+.battle-setup label { gap: .4em; font-weight: 750 }
+.battle-setup h2 { font-size: clamp(38px, 4vw, 60px) }
+.battle-form-row { display: flex; justify-content: space-between; align-items: center }
+.battle-form-row button {
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  background: none;
+  border: 0;
+  color: inherit;
+  padding: 6px;
+}
+.battle-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px }
+.battle-setup input {
+  width: 100%;
+  min-width: 0;
+  border: 2px solid;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  border-radius: 10px;
+  padding: 12px 10px;
+}
+@media (hover: hover) {
+  .battle-pick:enabled:hover .battle-art { transform: translateY(-2%) scale(1.04) }
+  .battle-pick:enabled:hover .battle-medal { scale: 1.05 }
+  .battle-tool:enabled:hover, .battle-pick:enabled:hover .battle-label { background: var(--paper); color: var(--ink) }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .battle-object, .battle-champ { animation: face-off .35s both }
+  @keyframes face-off {
+    from { transform: scale(.9) translateY(4%); opacity: .25 }
+  }
+}
+@media (max-width: 760px) {
+  .battle-layout { grid-template-columns: 100%; width: min(100%, 570px); gap: 5cqw; padding: 16px 0 }
+  .battle-side { display: contents }
+  .battle-brand h1 { font-size: 13cqw; display: flex; justify-content: center; align-items: center; gap: .2em }
+  .battle-brand h1 > span, .battle-brand h1 > span + span { font-size: inherit; transform: none }
+  .battle-brand h1 > span + span > span { margin-left: .14em; width: 12cqw }
+  .battle-brand h2 { margin: .4em 4cqw 0; text-align: center }
+  .battle-stage { gap: 3cqw }
+  .battle-stage h2 { font-size: 16cqw; margin-top: 2cqw }
+  .battle-round { letter-spacing: .22em }
+  .battle-tree { order: 1; padding: 5cqw; border-top: 1px solid #fff4 }
+  .battle-tree li { font-size: 20px; margin-block: 3px }
+  .battle-tree.compact li { font-size: 16px; min-height: 36px; margin-block: 3px }
+  .battle-pick { grid-template-rows: 44cqw 1fr; gap: 2cqw }
+  .battle-versus { font-size: 13cqw; top: 22cqw }
+  .battle .battle-label { font-size: 6.6cqw; min-height: 12cqw; padding: 2cqw 2.6cqw; border-radius: .42em }
+  .battle .battle-label.long { font-size: 5.4cqw }
+  .battle-tools { font-size: 16px; gap: .5em; margin: 3cqw auto 0 }
+  .battle-tool { padding: .4em .7em }
+  .battle-medal { font-size: 20cqw }
+  .battle-champ h2 { font-size: 12cqw }
+  .battle-champ [role=status] > span { width: 52cqw }
+}
