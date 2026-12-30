@@ -59,7 +59,7 @@ export default {
     const headers = { 'Cache-Control': 'no-store', Vary: 'Origin' };
     const json = (data, status = 200) => Response.json(data, { status, headers });
     if (origin) {
-      if (origin !== url.origin && origin !== (env.APP_ORIGIN || 'https://fork-it.cc')) {
+      if (origin !== url.origin && origin !== env.APP_ORIGIN) {
         return json({ error: 'Origin not allowed' }, 403);
       }
       headers['Access-Control-Allow-Origin'] = origin;

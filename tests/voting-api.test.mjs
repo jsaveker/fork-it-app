@@ -124,12 +124,11 @@ test('rejects malformed, oversized and non-JSON requests before storage', async 
 test('CORS allows the app and same-origin requests while rejecting other browser origins', async () => {
   const { call, env } = fixture();
   const preflight = origin => call('/sessions', undefined, { method: 'OPTIONS', headers: { origin } });
-  for (const origin of ['https://fork-it.cc', 'https://api.example.invalid']) {
-    const response = await preflight(origin);
-    assert.equal(response.status, 204);
-    assert.equal(response.headers.get('access-control-allow-origin'), origin);
-    assert.equal(response.headers.get('vary'), 'Origin');
-  }
+  assert.equal((await preflight('https://fork-it.cc')).status, 403);
+  const sameOrigin = await preflight('https://api.example.invalid');
+  assert.equal(sameOrigin.status, 204);
+  assert.equal(sameOrigin.headers.get('access-control-allow-origin'), 'https://api.example.invalid');
+  assert.equal(sameOrigin.headers.get('vary'), 'Origin');
   env.APP_ORIGIN = 'https://app.example.invalid';
   assert.equal((await preflight(env.APP_ORIGIN)).status, 204);
   assert.equal((await preflight('https://fork-it.cc')).status, 403);
