@@ -19,3 +19,17 @@ binding = "SESSIONS_KV"
 [[previews.kv_namespaces]]
 binding = "SESSIONS_KV"
 id = "ea025c77f4ff4fa0bc5b7c3ff57f68d6"
+
+# Shared games use an isolated object per code. Preview rooms stay in their
+# own preview namespace, separate from other branches and production.
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "GameRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["GameRoom"]
+
+[[previews.durable_objects.bindings]]
+name = "ROOMS"
+class_name = "GameRoom"

@@ -1,6 +1,3 @@
-// Room state lives apart from the legacy polls in the same namespace. Each
-// round, ballot and reveal gets its own key so concurrent friends don't have
-// to read, increment and rewrite the same counters.
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MAX_ROUNDS = 999;
 const MAX_PLAYERS = 64;
@@ -19,92 +16,93 @@ function readRound({ question, choices, state = '' }) {
   return { question: question.trim(), choices: choices.map(c => c.trim()), state };
 }
 
-function deadline(expires) {
-  // KV requires at least a minute of remaining life. The room itself always
-  // becomes inaccessible at the original deadline, including for late votes.
-  return Math.max(expires, Math.ceil(Date.now() / 1000) + 61);
+function json(data, status = 200) {
+  return Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
 }
+const fail = (error, status = 400) => json({ error }, status);
+const missing = () => fail('Room not found. Check the code or start a new game.', 404);
 
-async function startRound(kv, room) {
-  // KV lists lexically. Reverse numbering brings the newest round to the
-  // front, followed by its reveal and ballots, without a mutable index key.
-  const key = `play:${room.code}:${String(MAX_ROUNDS - room.round).padStart(3, '0')}`;
-  await kv.put(key, JSON.stringify(room), { expiration: deadline(room.expires) });
-}
-
-async function currentRound(kv, code) {
-  const prefix = `play:${code}:`;
-  // Leave room for the descriptor, reveal and concurrent votes at capacity.
-  const { keys: [head, ...entries] } = await kv.list({ prefix, limit: 2 * MAX_PLAYERS + 2 });
-  if (!head || head.name.length !== prefix.length + 3) return null;
-  const record = JSON.parse(await kv.get(head.name));
-  if (!record || record.expires <= Date.now() / 1000) return null;
-
-  const key = head.name + ':';
-  const results = entries.find(e => e.name === key + 'results')?.metadata.results ?? null;
-  const ballots = entries.filter(e => e.name.startsWith(key + 'vote:'));
-  return { key, record, results, ballots };
-}
-
-export async function handleRoom(request, path, body, kv, json) {
-  const fail = (error, status = 400) => json({ error }, status);
-  const missing = () => fail('Room not found. Check the code or start a new game.', 404);
+// Only the outer Worker can invoke a room. Forward a bounded message once
+// method, origin, payload size and path have been checked.
+export function handleRoom(request, path, body, namespace) {
   const post = request.method === 'POST';
   if (post && !body) return fail('A JSON request is required.');
-
-  if (path === '/sessions/rooms' && post) {
-    const input = readRound(body);
-    if (!input || !['hot', 'battle'].includes(body.mode)) return fail('Enter a question and two different choices.');
-    const code = randomCode();
-    const existing = await kv.list({ prefix: `play:${code}:`, limit: 1 });
-    if (existing.keys.length) return fail('Please try creating the room again.', 409);
-    const hostKey = crypto.randomUUID();
-    const expires = Math.floor(Date.now() / 1000) + 86400;
-    await startRound(kv, { code, hostKey, expires, mode: body.mode, round: 1, ...input });
-    return json({ code, hostKey }, 201);
-  }
-
+  const create = path === '/sessions/rooms' && post;
   const route = path.match(/^\/sessions\/rooms\/([A-Z2-9]{8})(?:\/(vote|reveal|next))?$/);
-  if (!route || request.method !== (route[2] ? 'POST' : 'GET')) return missing();
-  const [, code, action] = route;
-  const snapshot = await currentRound(kv, code);
-  if (!snapshot) return missing();
-  const { key, record, results, ballots } = snapshot;
-  const { hostKey, expires, ...room } = record;
+  if (!create && (!route || request.method !== (route[2] ? 'POST' : 'GET'))) return missing();
+  if (create && (!readRound(body) || !['hot', 'battle'].includes(body.mode))) {
+    return fail('Enter a question and two different choices.');
+  }
+  const code = create ? randomCode() : route[1];
+  const action = create ? 'create' : route[2];
   const player = request.headers.get('X-Fork-Player');
-  const ballot = key + 'vote:' + player;
-  const voted = ballots.some(e => e.name === ballot);
-  const count = results ? results[0] + results[1] : ballots.length;
-  const visible = { ...room, count, results, voted };
-  if (!action) return json(visible);
-  if (body.round !== room.round) return fail('The round has changed. Refresh to catch up.', 409);
+  const room = namespace.get(namespace.idFromName(code));
+  return room.fetch(new Request(request.url, {
+    method: 'POST',
+    body: JSON.stringify({ code, action, player, body }),
+  }));
+}
 
-  const expiration = deadline(expires);
-  if (action === 'vote') {
-    if (!PLAYER_ID.test(player) || ![0, 1].includes(body.choice)) return fail('Invalid vote.');
-    if (results) return fail('Voting has closed for this round.', 409);
-    if (voted) return fail('Your vote is already locked in.', 409);
-    if (count >= MAX_PLAYERS) return fail('This round is full.', 409);
-    await kv.put(ballot, '1', { expiration, metadata: { choice: body.choice } });
-    return json({ ...visible, count: count + 1, voted: true });
+// One SQLite-backed Durable Object per room. The storage input gate serializes
+// a read followed by a write. Never await external I/O between the two.
+export class GameRoom {
+  constructor(ctx) {
+    this.storage = ctx.storage;
   }
 
-  if (body.hostKey !== hostKey) return fail('Only the host can do this.', 403);
-  if (action === 'reveal') {
-    if (results) return json(visible);
-    if (!count) return fail('Wait for at least one vote.', 409);
-    const totals = [0, 0];
-    for (const { metadata } of ballots) totals[metadata.choice]++;
-    // A late vote reaching another location cannot alter this snapshot.
-    await kv.put(key + 'results', '1', { expiration, metadata: { results: totals } });
-    return json({ ...visible, results: totals });
+  async alarm() {
+    await this.storage.deleteAll();
   }
 
-  if (!results) return fail('Reveal the votes first.', 409);
-  if (room.round >= MAX_ROUNDS) return fail('Start a new room to keep playing.', 409);
-  const input = readRound(body);
-  if (!input) return fail('Enter a question and two different choices.');
-  const next = { ...room, ...input, round: room.round + 1 };
-  await startRound(kv, { ...next, hostKey, expires });
-  return json({ ...next, count: 0, results: null, voted: false });
+  async fetch(request) {
+    const { code, action, player, body } = await request.json();
+    const current = await this.storage.get('room');
+    if (action === 'create') {
+      if (current) return fail('Please try creating the room again.', 409);
+      const hostKey = crypto.randomUUID();
+      const expires = Date.now() + 86400000;
+      await this.storage.setAlarm(expires);
+      await this.storage.put('room', {
+        code, hostKey, expires, mode: body.mode, round: 1, ...readRound(body),
+        voters: [], totals: [0, 0], revealed: false,
+      });
+      return json({ code, hostKey }, 201);
+    }
+
+    if (!current || current.expires <= Date.now()) return missing();
+    const { hostKey, expires, voters, totals, revealed, ...room } = current;
+    const voted = voters.includes(player);
+    const count = voters.length;
+    const visible = { ...room, count, results: revealed ? totals : null, voted };
+    if (!action) return json(visible);
+    if (body.round !== room.round) return fail('The round has changed. Refresh to catch up.', 409);
+
+    if (action === 'vote') {
+      if (!PLAYER_ID.test(player) || ![0, 1].includes(body.choice)) return fail('Invalid vote.');
+      if (revealed) return fail('Voting has closed for this round.', 409);
+      if (voted) return fail('Your vote is already locked in.', 409);
+      if (count >= MAX_PLAYERS) return fail('This round is full.', 409);
+      // Retain aggregate counts and participation, never a person's selection.
+      totals[body.choice]++;
+      voters.push(player);
+      await this.storage.put('room', current);
+      return json({ ...visible, count: count + 1, voted: true });
+    }
+
+    if (body.hostKey !== hostKey) return fail('Only the host can do this.', 403);
+    if (action === 'reveal') {
+      if (revealed) return json(visible);
+      if (!count) return fail('Wait for at least one vote.', 409);
+      await this.storage.put('room', { ...current, revealed: true });
+      return json({ ...visible, results: totals });
+    }
+
+    if (!revealed) return fail('Reveal the votes first.', 409);
+    if (room.round >= MAX_ROUNDS) return fail('Start a new room to keep playing.', 409);
+    const input = readRound(body);
+    if (!input) return fail('Enter a question and two different choices.');
+    const next = { ...room, ...input, round: room.round + 1 };
+    await this.storage.put('room', { ...next, hostKey, expires, voters: [], totals: [0, 0], revealed: false });
+    return json({ ...next, count: 0, results: null, voted: false });
+  }
 }

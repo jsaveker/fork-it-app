@@ -1,4 +1,5 @@
 import { handleRoom } from './rooms.mjs';
+export { GameRoom } from './rooms.mjs';
 
 const DAY = 24 * 60 * 60;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -80,7 +81,7 @@ export default {
     try {
       if (isRoom) {
         const body = request.method === 'POST' ? await readBody(request) : null;
-        return await handleRoom(request, url.pathname, body, kv, json);
+        return await handleRoom(request, url.pathname, body, env.ROOMS);
       }
 
       if (url.pathname === '/sessions' && request.method === 'POST') {

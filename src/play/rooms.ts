@@ -108,7 +108,7 @@ export function useRoom(code?: string) {
     }, background)
     if (!updated) return false
     setSnapshot(previous => {
-      // KV reads at another edge may briefly reflect an earlier point in time.
+      // Ignore unchanged snapshots to keep the idle polling backoff intact.
       if (!previous || previous.code !== code || updated.round > previous.round) return updated
       if (previous.round > updated.round || previous.results) return previous
       if (!updated.results && updated.count <= previous.count && updated.voted === previous.voted) return previous
@@ -126,14 +126,14 @@ export function useRoom(code?: string) {
   useEffect(() => {
     let timer: number
     let disposed = false
-    let delay = 8000
+    let delay = 4000
     async function poll() {
       window.clearTimeout(timer)
       if (!code || document.hidden || disposed) return
       const ok = await sync(undefined, true)
       // Slow down unattended rooms. A vote or new round resumes active polling.
       const idle = Date.now() - lastChange.current
-      const interval = idle > 600000 ? 120000 : idle > 120000 ? 30000 : 8000
+      const interval = idle > 600000 ? 120000 : idle > 120000 ? 30000 : 4000
       delay = ok ? interval : Math.min(120000, delay * 2)
       window.clearTimeout(timer)
       if (!disposed) timer = window.setTimeout(poll, delay)

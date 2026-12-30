@@ -16,7 +16,7 @@ Five games for settling decisions and getting a group playing. The responsive we
 
 ## Local development
 
-Use Node.js 24 and npm. The Cloudflare Vite plugin serves the website and the same-origin Worker using local KV storage. No environment file is needed.
+Use Node.js 24 and npm. The Cloudflare Vite plugin serves the website and the same-origin Worker with local Durable Objects and KV. No environment file is needed.
 
 ```sh
 npm ci
@@ -36,13 +36,13 @@ npm audit
 
 Use **Invite** in Battle it or Hot takes. Select the eight-character code to copy a link. Guests can open the link or use **Join room**. Use separate browser profiles or devices to test independent voters. Only the original host browser can reveal totals or advance the room. Wait for the expected number of votes before revealing.
 
-The [room Worker](workers/rooms.mjs) stores questions, bracket state, a private host key and individual ballots under random per-room browser IDs in the existing Cloudflare KV namespace. Rooms expire after 24 hours. Anyone with the code can participate and see aggregate results once revealed. Keep codes within your group. This is casual voting. Browser storage is needed for rooms, clearing storage can lose host access or allow another vote, and updates may lag across regions. Each reveal takes a snapshot of the votes visible at that point.
+The [room Worker](workers/rooms.mjs) uses one SQLite-backed Durable Object per room. It stores questions, bracket state, a private host key, aggregate counts and random per-room voter IDs. No selection is stored against a voter. Advancing a round clears the counts and voter list. Rooms expire after 24 hours. Anyone with the code can participate and see aggregate results once revealed. Keep codes within your group. This is casual voting. Browser storage is needed for rooms, and clearing storage can lose host access or allow another vote. Each reveal takes a snapshot of the votes visible at that point.
 
-Room views poll every eight seconds during active play. Polling slows when idle or on errors and pauses in hidden tabs. Polls use Worker requests and KV list and read operations. Playing on a single device needs no room requests. The older poll API still uses a separate key prefix.
+Room views poll every four seconds during active play. Polling slows when idle or on errors and pauses in hidden tabs. Polls use Worker requests and Durable Object operations. Playing on a single device needs no room requests. The older poll API still uses KV.
 
 ## Cloudflare previews
 
-The GitHub integration on the **fork-it-app** Worker builds branches from the repository root using `npm run build` and publishes preview versions with `npx wrangler preview`. The Worker serves the built client, with `/sessions` requests routed to the Worker first. The preview KV binding in [wrangler.toml](wrangler.toml) uses the existing preview namespace and is separate from production.
+The GitHub integration on the **fork-it-app** Worker builds branches from the repository root using `npm run build` and publishes preview versions with `npx wrangler preview`. The Worker serves the built client, with `/sessions` requests routed to the Worker first. Each branch preview has its own room namespace. The legacy preview KV binding in [wrangler.toml](wrangler.toml) uses the existing preview namespace and is separate from production.
 
 Push the feature branch and inspect the Cloudflare check for its preview link. Verify the games and a shared vote from two browsers on the same preview URL. The existing production deployment guard checks for the former planner and must be revisited before any future production rollout of this design. A preview requires no custom domain or DNS changes.
 

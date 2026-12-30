@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import worker from '../workers/voting-api.mjs';
+import { GameRoom } from '../workers/rooms.mjs';
 
 const origin = 'https://play.example.invalid';
 const first = { mode: 'hot', question: ' Give up coffee or cheese? ', choices: ['Coffee', 'Cheese'] };
@@ -8,16 +9,39 @@ const next = { question: ' Cats or dogs? ', choices: [' Cats ', 'Dogs'] };
 
 function fixture() {
   const records = new Map();
-  const env = { SESSIONS_KV: {
-    async list({ prefix, limit }) {
-      const keys = [...records.keys()].filter(k => k.startsWith(prefix)).sort().slice(0, limit);
-      return { keys: keys.map(name => ({ name, metadata: records.get(name).metadata })) };
+  const alarms = new Map();
+  const rooms = new Map();
+  const env = { ROOMS: {
+    idFromName: code => code,
+    get(id) {
+      if (!rooms.has(id)) {
+        const storage = {
+          async get(key) {
+            assert.equal(key, 'room');
+            return structuredClone(records.get(id));
+          },
+          async put(key, value) {
+            assert.equal(key, 'room');
+            records.set(id, structuredClone(value));
+          },
+          async setAlarm(time) { alarms.set(id, Number(time)); },
+          async deleteAll() { records.delete(id); },
+        };
+        const instance = new GameRoom({ storage });
+        // Each room processes its own requests in order. A failed request
+        // must not prevent the next one from reaching the same instance.
+        let queue = Promise.resolve();
+        const stub = {
+          fetch(request) {
+            const response = queue.then(() => instance.fetch(request));
+            queue = response.catch(() => {});
+            return response;
+          },
+        };
+        rooms.set(id, { instance, storage, stub });
+      }
+      return rooms.get(id).stub;
     },
-    async put(key, value, options) {
-      assert.ok(!records.has(key), 'each change should have its own key');
-      records.set(key, { value, ...options });
-    },
-    async get(key) { return records.get(key)?.value ?? null; },
   } };
   async function request(path = '', body, player, headers = {}) {
     return worker.fetch(new Request(origin + '/sessions/rooms' + path, {
@@ -39,7 +63,7 @@ function fixture() {
     const advance = (input = next, round = 1) => request(path + '/next', { ...input, round, hostKey });
     return { path, code, hostKey, get, vote, reveal, advance };
   }
-  return { request, create, records, env };
+  return { request, create, records, alarms, rooms };
 }
 
 test('secret votes are isolated by room and hidden until the host reveals totals', async () => {
@@ -66,15 +90,30 @@ test('secret votes are isolated by room and hidden until the host reveals totals
   assert.equal((await request(path + '/reveal', { round: 1, hostKey: other.hostKey })).status, 403);
   const totals = await (await reveal()).json();
   assert.deepEqual(totals.results, [3, 1]);
+  assert.ok(!('hostKey' in totals) && !('voters' in totals) && !('votes' in totals));
+  assert.ok(players.every(id => !JSON.stringify(totals).includes(id)));
   assert.equal((await vote(crypto.randomUUID(), 1)).status, 409);
   assert.deepEqual(await (await reveal()).json(), totals);
   assert.deepEqual(await (await get()).json(), totals);
 });
 
+test('duplicate simultaneous ballots and advances cannot race in one room', async () => {
+  const { create } = fixture();
+  const { vote, get, reveal, advance } = await create();
+  const player = crypto.randomUUID();
+  const votes = await Promise.all([vote(player, 0), vote(player, 1)]);
+  assert.deepEqual(votes.map(r => r.status).sort(), [200, 409]);
+  assert.equal((await (await reveal()).json()).count, 1);
+  const advances = await Promise.all([advance(), advance()]);
+  assert.deepEqual(advances.map(r => r.status).sort(), [200, 409]);
+  assert.equal((await (await get()).json()).round, 2);
+});
+
 test('advancing preserves the room and mode, rejects stale votes and resets each round', async () => {
-  const { create, request, records } = fixture();
+  const { create, request, records, alarms } = fixture();
   const state = JSON.stringify({ title: 'Friday night', choices: ['A', 'B', 'C', 'D'] });
   const { code, path, vote, get, reveal, advance } = await create({ ...first, mode: 'battle', state });
+  const deadline = alarms.get(code);
   assert.equal((await (await get()).json()).state, state);
   const id = crypto.randomUUID();
   await vote(id, 1);
@@ -97,7 +136,8 @@ test('advancing preserves the room and mode, rejects stale votes and resets each
     assert.deepEqual((await (await reveal(round)).json()).results, [1, 0]);
     assert.equal((await advance(next, round)).status, 200);
   }
-  assert.equal(new Set([...records.values()].map(r => r.expiration)).size, 1);
+  assert.equal(records.get(code).expires, deadline);
+  assert.equal(alarms.get(code), deadline);
 });
 
 test('input validation, same-origin requests and bounded ballots', async () => {
@@ -122,20 +162,36 @@ test('input validation, same-origin requests and bounded ballots', async () => {
   assert.equal((await vote(crypto.randomUUID(), 1)).status, 409);
 });
 
-test('rooms expire even if KV retains records, and errors do not expose storage details', async () => {
-  const { create, records, env } = fixture();
-  const { get, vote, reveal, advance } = await create();
-  const head = [...records.values()][0];
-  const room = JSON.parse(head.value);
-  const now = Math.floor(Date.now() / 1000);
-  assert.ok(room.expires > now && room.expires <= now + 86400);
-  assert.equal(head.expiration, room.expires);
-  head.value = JSON.stringify({ ...room, expires: now - 1 });
+test('rooms expire after 24 hours even if the alarm has not yet run', async () => {
+  const { create, records, alarms } = fixture();
+  const start = Date.now();
+  const { code, get, vote, reveal, advance } = await create();
+  const record = records.get(code);
+  assert.ok(record.expires >= start + 86400000 && record.expires <= Date.now() + 86400000);
+  assert.equal(alarms.get(code), record.expires);
+  record.expires = Date.now() - 1;
   assert.equal((await get()).status, 404);
   assert.equal((await vote(crypto.randomUUID(), 1)).status, 404);
   assert.equal((await reveal()).status, 404);
   assert.equal((await advance()).status, 404);
-  env.SESSIONS_KV.list = async () => { throw new Error('internal data'); };
+});
+
+test('alarm erases only the expired room, including its ballots', async () => {
+  const { create, records, rooms } = fixture();
+  const { code, get, vote } = await create();
+  const other = await create();
+  assert.equal((await vote(crypto.randomUUID(), 1)).status, 200);
+  records.get(code).expires = Date.now() - 1;
+  await rooms.get(code).instance.alarm();
+  assert.equal(records.has(code), false);
+  assert.equal((await get()).status, 404);
+  assert.equal((await other.get()).status, 200);
+});
+
+test('storage errors do not expose internal details', async () => {
+  const { create, rooms } = fixture();
+  const { get, code } = await create();
+  rooms.get(code).storage.get = async () => { throw new Error('internal data'); };
   const failed = await get();
   assert.equal(failed.status, 500);
   assert.doesNotMatch(await failed.text(), /internal data/);
