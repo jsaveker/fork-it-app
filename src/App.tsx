@@ -7,15 +7,18 @@ import Group from './group/Group'
 import Planner from './web/Planner'
 import Decide from './web/Decide'
 import { dishes, readProfile, HowItWorks, LocationForm, ProfileForm, Sheet } from './web/Controls'
+import { austin, resolveArea, type Area } from './adventures/locations'
 
-const defaultSettings: PlanRequest = { location: 'Soho, London', people: 4, budget: 25, minutes: 120, mode: 'Surprise me' }
+const defaultSettings: PlanRequest = { ...austin, people: 4, budget: 25, minutes: 120, mode: 'Surprise me' }
 type Popup = 'Start a group' | 'Location' | 'Profile' | 'How it works'
 
 function savedLocation() {
   try {
-    return localStorage.getItem('fork-it:area')?.trim().slice(0, 48) || defaultSettings.location
+    const city = localStorage.getItem('fork-it:area')?.slice(0, 48) || ''
+    const currency = localStorage.getItem('fork-it:currency')
+    return resolveArea(city, currency === 'USD' || currency === 'GBP' ? currency : undefined)
   } catch {
-    return defaultSettings.location
+    return austin
   }
 }
 
@@ -23,7 +26,7 @@ export default function App() {
   const navigate = useNavigate()
   const route = useLocation()
   const [settings, update] = useState<PlanRequest>(() => ({
-    ...defaultSettings, location: savedLocation()
+    ...defaultSettings, ...savedLocation()
   }))
   const [popup, show] = useState<Popup | null>(null)
   const [user, setUser] = useState(readProfile)
@@ -38,6 +41,23 @@ export default function App() {
   function invite(list: string[]) {
     setChoices(list)
     show('Start a group')
+  }
+
+  function changeArea(area: Area) {
+    update({ ...settings, ...area })
+    try {
+      localStorage.setItem('fork-it:area', area.location)
+      localStorage.setItem('fork-it:currency', area.currency)
+    } catch {
+      // The current visit can still use the new area.
+    }
+    // Rebuild an open plan with the same preferences. Keep saved adventures intact.
+    if (route.pathname === '/plan' && route.state?.request &&
+      (route.state.request.location !== area.location || route.state.request.currency !== area.currency)) {
+      const request = { ...route.state.request, ...area }
+      navigate('/plan', { replace: true, state: { request, roll: route.state.roll } })
+    }
+    close()
   }
 
   function plan(choice?: string) {
@@ -78,15 +98,7 @@ export default function App() {
     </Routes>
     {popup && <Sheet title={popup} close={close}>
       {popup === 'Start a group' && <Group initialChoices={choices} onClose={close} />}
-      {popup === 'Location' && <LocationForm location={settings.location} save={location => {
-        update({...settings, location})
-        try {
-          localStorage.setItem('fork-it:area', location)
-        } catch {
-          // The area is still available in memory for the current visit.
-        }
-        close()
-      }} />}
+      {popup === 'Location' && <LocationForm current={settings} save={changeArea} />}
       {popup === 'How it works' && <HowItWorks close={close} />}
       {popup === 'Profile' && <ProfileForm close={() => { setUser(readProfile()); close() }} />}
     </Sheet>}

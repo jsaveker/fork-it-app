@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowRight, Check, MapPin, X } from 'lucide-react'
+import { areaSuggestions, austin, matchArea, resolveArea, type Area, type Currency } from '../adventures/locations'
 import { loadProfile, saveProfile } from '../contexts/profile'
 
 export const dishes = ['Dumplings', 'Tacos', 'Pizza', 'Ramen']
@@ -28,20 +29,45 @@ export function Sheet({ title, close, children }: { title: string; close: () => 
   )
 }
 
-export function LocationForm({ location, save }: { location: string; save: (s: string) => void }) {
-  const [area, setArea] = useState(location)
+export function LocationForm({ current, save }: {
+  current: { location: string; currency?: Currency }
+  save: (area: Area) => void
+}) {
+  const [input, setInput] = useState(current.location)
+  const [currency, setCurrency] = useState(current.currency)
+  const area = resolveArea(input, currency)
+  const match = matchArea(input)
+  const suggestions = areaSuggestions(input)
+  const ready = !!input.trim()
+
   return (
-    <form className="simple-form" onSubmit={e => { e.preventDefault(); if (area.trim()) save(area.trim()) }}>
+    <form className="simple-form" onSubmit={e => { e.preventDefault(); if (ready) save(area) }}>
       <h2>Where to<span>?</span></h2>
-      <label htmlFor="area">Town, city or neighbourhood</label>
-      <input id="area" value={area} onFocus={e => e.target.select()} onChange={e => setArea(e.target.value)}
-        maxLength={48} required placeholder="Soho, London" />
-      <div className="area-suggestions">
-        {['Soho, London', 'Shoreditch, London', 'Bristol', 'Manchester'].map(option =>
-          <button type="button" key={option} onClick={() => setArea(option)}><MapPin size={16} />{option}</button>)}
+      <label htmlFor="area">City or neighborhood</label>
+      <input id="area" value={input} onFocus={e => e.target.select()} onChange={e => {
+        setInput(e.target.value)
+        setCurrency(undefined)
+      }} maxLength={48} required placeholder="Austin, Texas" autoComplete="off" />
+      {suggestions.length > 0 && <div className="area-suggestions">
+        {suggestions.map(option =>
+          <button type="button" key={option.location} aria-pressed={option.location === match?.location}
+            onClick={() => setInput(option.location)}><MapPin size={16} />{option.location}</button>)}
+      </div>}
+      <div aria-live="polite">
+        {match ? <>
+          <strong className="area-match"><Check size={18} />{match.location} · {match.currency === 'USD' ? 'US dollars ($)' : 'British pounds (£)'}</strong>
+          <p>{match.location === austin.location
+            ? 'Try a local pairing like Home Slice Pizza and the mural at Jo’s on South Congress.'
+            : 'Local starting points and map searches are available.'}</p>
+        </> : ready && <p>We don’t have local picks here yet. You can still get general ideas and search this area in Maps.</p>}
       </div>
-      <p>We’ll use this area for map searches. Your location stays on this device until you open a map.</p>
-      <button className="sheet-action" disabled={!area.trim()}>Set location <Check /></button>
+      {!match && ready && <label className="area-currency">Budget currency
+        <select value={area.currency} onChange={e => setCurrency(e.target.value === 'USD' ? 'USD' : 'GBP')}>
+          <option value="USD">US dollars ($)</option>
+          <option value="GBP">British pounds (£)</option>
+        </select>
+      </label>}
+      <button className="sheet-action" disabled={!ready}>Set location <Check /></button>
     </form>
   )
 }

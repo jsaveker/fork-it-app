@@ -238,3 +238,9 @@ body:has(.sheet[open]) { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+.area-suggestions button[aria-pressed=true] { background: var(--ink); color: var(--paper); }
+.area-match, .area-currency { display: flex; align-items: center; gap: 8px; }
+.area-match { margin-bottom: 8px; }
+.area-match svg { color: #266729; stroke-width: 3; }
+.area-currency { justify-content: space-between; flex-wrap: wrap; }
+.area-currency select { padding: 8px; border: 1px solid; border-radius: 8px; background: var(--paper); }

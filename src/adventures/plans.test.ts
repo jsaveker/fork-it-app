@@ -108,6 +108,15 @@ describe('local adventures', () => {
     expect(readHistory()).toEqual([])
   })
 
+  test('keeps historical budgets in pounds and new Austin plans in dollars', () => {
+    const legacy = JSON.parse(JSON.stringify(saved))
+    legacy.plan.request.location = 'austin texas'
+    delete legacy.plan.request.currency
+    const current = { ...saved, id: 'new', plan: makePlan({ ...request, location: 'ATX' }) }
+    writeHistory([legacy, current])
+    expect(readHistory().map(item => item.plan.request.currency)).toEqual(['GBP', 'USD'])
+  })
+
   test('reports rejected writes to the caller', () => {
     Object.defineProperty(globalThis, 'localStorage', { configurable: true, get: () => { throw new Error('blocked') } })
     expect(readHistory()).toEqual([])

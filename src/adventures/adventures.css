@@ -279,3 +279,5 @@
   .adv-meta { font-size: 3.85cqw; }
   .adv-progress strong { font-size: 19px; }
 }
+.adv-stops p.adv-place { font-weight: 780; font-size: clamp(14px, 1.06vw, 18px); }
+.adv-disclaimer { margin-top: 1.1em; font-size: 14px; font-weight: 550; }

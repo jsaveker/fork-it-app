@@ -1,4 +1,8 @@
+import { austin, budgetLabel, money, resolveArea, type Currency } from './locations'
+import { austinRoute } from './austin'
+
 export type PlanRequest = {
+  currency?: Currency
   mode: 'Eat' | 'Explore' | 'Surprise me'
   location: string
   people: number
@@ -7,7 +11,8 @@ export type PlanRequest = {
   choice?: string
 }
 
-type Activity = {
+export type Activity = {
+  place?: string
   title: string
   task: string
   search: string
@@ -32,7 +37,7 @@ export function mapSearch(search: string, location: string) {
 
 const dishes = [
   { name: 'Dumplings', title: 'Dumpling run', tip: 'Try a filling you’ve never had before.' },
-  { name: 'Tacos', title: 'Taco stop', tip: 'Pick a salsa by its colour.' },
+  { name: 'Tacos', title: 'Taco stop', tip: 'Pick a salsa by its color.' },
   { name: 'Pizza', title: 'Slice hunt', tip: 'Seek out a slice with a topping you’d usually skip.' },
   { name: 'Ramen', title: 'Noodle stop', tip: 'Ask which broth the kitchen loves most.' },
 ]
@@ -42,7 +47,7 @@ function foodStop(request: PlanRequest, dish: typeof dishes[number], soho: boole
   if (budget === 0) {
     return {
       title: 'Pocket picnic',
-      task: (choice ? `Pack a picnic from home inspired by ${choice}. ` : 'Bring a favourite snack from home. ') +
+      task: (choice ? `Pack a picnic from home inspired by ${choice}. ` : 'Bring a favorite snack from home. ') +
         (people === 1 ? 'Find a bench with a view.' : 'Pick a patch of grass and swap a bite.'),
       search: soho ? 'Soho Square' : 'park',
     }
@@ -51,7 +56,7 @@ function foodStop(request: PlanRequest, dish: typeof dishes[number], soho: boole
   const spending = minutes >= 180 && budget >= 15 ? budget - 5 : budget
   const takeaway = minutes < 60 || spending <= 10
   const area = soho && dish.name === 'Dumplings' ? ' on Gerrard Street' : ''
-  const limit = `£${spending}${people === 1 ? '' : ' each'}`
+  const limit = budgetLabel(spending, request)
   const opening = takeaway ? `Look for a takeaway${area} within ${limit}.`
     : `Find a table for ${people}${area}. Allow up to ${limit}.`
   return {
@@ -130,24 +135,29 @@ const trails = [
 ]
 
 const startingPoints = [
-  { location: /^shoreditch(?:,?\s+london)?(?:,?\s+uk)?$/i, area: 'Brick Lane', offset: 3 },
-  { location: /^bristol(?:,?\s+uk)?$/i, area: 'Park Street', offset: 1 },
-  { location: /^manchester(?:,?\s+uk)?$/i, area: 'the Northern Quarter', offset: 2 },
+  { location: 'Shoreditch, London', area: 'Brick Lane', offset: 3 },
+  { location: 'Bristol', area: 'Park Street', offset: 1 },
+  { location: 'Manchester', area: 'the Northern Quarter', offset: 2 },
 ]
 
-export function makePlan(request: PlanRequest, roll = 0): Plan {
+export function makePlan(input: PlanRequest, roll = 0): Plan {
+  const request = { ...input, ...resolveArea(input.location, input.currency) }
   const { mode, location, people, minutes, budget } = request
   const choice = request.choice?.trim()
-  const soho = /^soho(?:,?\s+london)?(?:,?\s+uk)?$/i.test(location.trim())
+  const soho = location === 'Soho, London'
   const explore = !choice && (mode === 'Explore' || (mode === 'Surprise me' && roll % 2 === 1))
-  const startPoint = !choice && startingPoints.find(point => point.location.test(location.trim()))
-  const offset = soho || choice ? 0 : startPoint ? startPoint.offset
+  const startPoint = !choice && startingPoints.find(point => point.location === location)
+  const offset = soho || choice || location === austin.location ? 0 : startPoint ? startPoint.offset
     : Array.from(location.toLowerCase()).reduce((sum, letter) => sum + letter.charCodeAt(0), 0)
   const index = offset + (mode === 'Surprise me' && !choice ? Math.floor(roll / 2) : roll)
   const known = dishes.findIndex(item => item.name.toLowerCase() === choice?.toLowerCase())
   const dish = choice && known < 0
     ? { name: choice, title: choice, tip: 'Ask for the house favourite.' }
     : dishes[known < 0 ? index % dishes.length : known]
+  if (location === austin.location) {
+    const route = austinRoute(request, explore, index, dish)
+    return schedule(request, route.title, route.activities, explore)
+  }
   const trail = trails[index % trails.length]
   const themes = challenges(soho, people === 1)
   const theme = themes[(index + (explore ? 1 : Math.max(0, known))) % themes.length]
@@ -163,7 +173,7 @@ export function makePlan(request: PlanRequest, roll = 0): Plan {
   if (minutes >= 180) {
     activities.push(budget >= 15 ? {
       title: 'Café interlude',
-      task: `Keep £5 ${people === 1 ? 'aside' : 'each'} for a drink. Pick a window seat and sketch the scene outside.`,
+      task: `Keep ${money(5, request)} ${people === 1 ? 'aside' : 'each'} for a drink. Pick a window seat and sketch the scene outside.`,
       search: 'café',
     } : {
       title: 'Sketch break',
@@ -173,6 +183,11 @@ export function makePlan(request: PlanRequest, roll = 0): Plan {
   }
   if (minutes >= 60) activities.push(theme.finale)
 
+  return schedule(request, `${lead} & ${theme.theme}`, activities, explore)
+}
+
+function schedule(request: PlanRequest, title: string, activities: Activity[], explore: boolean): Plan {
+  const { minutes } = request
   // Leave time for moving between stops within each suggested time slot.
   const remaining = activities.length - 1
   const start = minutes === 30 ? 15 : Math.ceil(minutes / (explore ? activities.length : remaining) / 5) * 5
@@ -181,5 +196,5 @@ export function makePlan(request: PlanRequest, roll = 0): Plan {
     ...activity,
     minutes: i === 0 ? start : i === remaining ? minutes - start - slot * (i - 1) : slot,
   }))
-  return { request, title: `${lead} & ${theme.theme}`, stops }
+  return { request, title, stops }
 }

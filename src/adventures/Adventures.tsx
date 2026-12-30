@@ -5,6 +5,7 @@ import {
   Coffee, Coins, Dices, Headphones, MapPin, Medal, Palette, RotateCcw, Signpost,
   Trees, Trash2, Users, Utensils, Zap,
 } from 'lucide-react'
+import { budgetLabel } from './locations'
 import { duration, makePlan, mapSearch, type PlanRequest } from './plans'
 import { readHistory, withAdventure, writeHistory, type Adventure } from './history'
 import './adventures.css'
@@ -119,11 +120,12 @@ function RouteList({ item, onCheck }: { item: Adventure; onCheck: () => void }) 
                 <h2>{stop.title}</h2>
                 <span>{checked ? 'Done' : duration(stop.minutes)}</span>
               </div>
+              {stop.place && <p className="adv-place">{stop.place}</p>}
               <p>{stop.task}</p>
               <div className="adv-actions">
                 <a className="adv-action" href={mapSearch(stop.search, plan.request.location)} target="_blank"
                   rel="noopener noreferrer" aria-label={`Search Maps for ${stop.search} in ${plan.request.location} (Apple Maps)`}>
-                  Search Maps <ArrowUpRight size={18} />
+                  {stop.place ? 'Open in Maps' : 'Search Maps'} <ArrowUpRight size={18} />
                 </a>
                 {active && (
                   <button className="adv-small" onClick={onCheck}>
@@ -212,9 +214,12 @@ export default function Adventures({ request, roll, onGoHome }: Props) {
           <p className="adv-location"><MapPin /> {location}</p>
           <div className="adv-meta">
             <span><Users />{people === 1 ? 'Solo' : `${people} people`}</span>
-            <span><Coins />{budget === 0 ? 'Free' : `£${budget}${people === 1 ? '' : ' each'}`}</span>
+            <span><Coins />{budgetLabel(budget, plan.request)}</span>
             <span><Clock3 />{duration(minutes)}</span>
           </div>
+          {plan.stops.some(stop => stop.place) && <p className="adv-disclaimer">
+            {budget ? 'Check hours and prices before you go. ' : ''}Times are estimates.
+          </p>}
           {done === null ? (
             <>
               <button className="adv-primary" onClick={() => record(0)}>Start adventure <ArrowUpRight /></button>

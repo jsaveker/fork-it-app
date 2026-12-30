@@ -17,11 +17,26 @@ Before submitting changes, run `npm run lint`, `npm test -- --runInBand`, `npm r
 
 ## Make a plan
 
-- Select the location in the header to change the default **Soho, London**. Pick a group size, budget per person in pounds and time limit. Choose **Eat**, **Explore** or **Surprise me**, then press **Fork it!**
+- New visits start in **Austin, TX** with a budget in US dollars. Use the location in the header to change cities. Pick a group size, per-person budget and time limit. Choose **Eat**, **Explore** or **Surprise me**, then press **Fork it!**
 - Reroll for another itinerary, save it for later or start checking off stops. Open **My adventures** in the same browser to resume.
 - Open **Decide** to customise the wheel and spin. Use **Start a group** or **Invite** to share a poll and turn a winning choice into a plan.
 
-The planner builds itineraries in the browser from [bundled suggestions](src/adventures/plans.ts). Soho has street-specific clues. Shoreditch, Bristol and Manchester have suggested starting points. Other areas use general prompts. Check prices, opening times and travel distances yourself.
+The planner builds itineraries in the browser from [bundled suggestions](src/adventures/plans.ts). The [city picker](src/adventures/locations.ts) recognizes Austin, Austin TX, Austin Texas and ATX, including common punctuation and capitalization variants. Soho, Shoreditch, Bristol and Manchester retain UK suggestions and pound budgets. Other destinations get general prompts with a choice of USD or GBP. Changing currency keeps the same numerical spending limit. Saved adventures keep their original city and currency.
+
+## Austin picks
+
+The [Austin routes](src/adventures/austin.ts) use named stops for each wheel choice and four no-purchase outings. Map links include the address or intersection. Check menus, hours, access and travel time before heading out. Pricing, availability and walking directions are not live.
+
+| Outing | Places and source links |
+| --- | --- |
+| Dumplings | [Wu Chow](https://www.wuchowaustin.com/downtown) and [Republic Square](https://www.austintexas.gov/parks/park-directory) |
+| Tacos | [Veracruz All Natural at The LINE](https://www.veracruzallnatural.com/locations/) and the [Mexic-Arte Museum exterior](https://mexic-artemuseum.org/visit/) |
+| Pizza | [Home Slice](https://homeslicepizza.com/location/south-congress/) and [Jo’s Coffee](https://www.joscoffee.com/) on South Congress |
+| Ramen | [Ramen Tatsu-Ya](https://www.ramen-tatsuya.com/locations) and [Plaza Saltillo](https://www.austintexas.gov/parks/park-directory) |
+| Sculpture walk | [Monochrome for Austin](https://landmarks.utexas.edu/artwork/monochrome-austin) and [Clock Knot](https://landmarks.utexas.edu/blogs/conservation-update-clock-knot) |
+| Gardens | [Waterloo Park](https://waterloogreenway.org/visit/) and its [Skywalk](https://waterloogreenway.org/take-a-scenic-stroll-down-the-suzanne-deal-booth-skywalk/) |
+| Books and views | [Austin Central Library](https://library.austintexas.gov/central-library) and the [Roof Garden](https://library.austintexas.gov/node/1734923) |
+| Architecture | [Texas Capitol Visitors Center and Capitol grounds](https://tspb.texas.gov/plan/hours/hours.html) |
 
 The site makes no Google API requests. **Search Maps** opens an Apple Maps search with the stop and area you selected. Planning and spinning do not require a map service.
 

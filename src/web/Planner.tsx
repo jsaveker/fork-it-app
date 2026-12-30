@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ArrowRight, ArrowUpRight, ChevronDown, Clock3, Database, Dice5, Map, Plus, Sparkles, Users, UtensilsCrossed } from 'lucide-react'
 import type { PlanRequest } from '../adventures/Adventures'
+import { budgetLabel } from '../adventures/locations'
 import { duration } from '../adventures/plans'
 import { Faces } from './Controls'
 import './planner.css'
@@ -13,7 +14,7 @@ const fields = [
   { field: 'people', label: 'Group size', Icon: Users, options: Array.from({length: 12}, (_, i) => i + 1),
     format: (n: number) => n === 1 ? '1 person' : `${n} people` },
   { field: 'budget', label: 'Budget per person', Icon: Database, options: [0, 10, 15, 25, 50, 100],
-    format: (n: number) => n === 0 ? 'Free' : `£${n} each` },
+    format: budgetLabel },
   { field: 'minutes', label: 'Time available', Icon: Clock3, options: [30, 60, 120, 180, 240], format: duration },
 ] as const
 
@@ -47,10 +48,10 @@ export default function Planner({settings, update, plan, decide, group, info}: P
             {fields.map(({field, label, Icon, options, format}) =>
               <label key={field}>
                 <Icon aria-hidden="true" />
-                <span>{format(settings[field])}</span><ChevronDown className="down" strokeWidth={3.5} />
+                <span>{format(settings[field], settings)}</span><ChevronDown className="down" strokeWidth={3.5} />
                 <select aria-label={label} value={settings[field]}
                   onChange={e => update({...settings, [field]: Number(e.target.value)})}>
-                  {options.map(n => <option value={n} key={n}>{format(n)}</option>)}
+                  {options.map(n => <option value={n} key={n}>{format(n, settings)}</option>)}
                 </select>
               </label>)}
           </div>
