@@ -10,12 +10,7 @@ import {
   googleLogout,
   useGoogleLogin,
 } from '@react-oauth/google'
-
-interface User {
-  id: string
-  name: string
-  email: string
-}
+import { getGoogleProfile, loadProfile, saveProfile, type User } from './profile'
 
 interface AuthContextProps {
   user: User | null;
@@ -40,28 +35,20 @@ const AuthInnerProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null)
 
   useEffect(() => {
-    const saved = localStorage.getItem('user')
-    if (saved) {
-      setUser(JSON.parse(saved))
-    }
+    setUser(loadProfile(localStorage))
   }, [])
+
+  const setProfile = (profile: User | null) => {
+    setUser(profile)
+    saveProfile(localStorage, profile)
+  }
 
   const login = useGoogleLogin({
     onSuccess: async tokenResponse => {
       try {
-        const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-          headers: { Authorization: `Bearer ${tokenResponse.access_token}` }
-        })
-        const data = await res.json()
-        const profile: User = {
-          id: tokenResponse.access_token,
-          name: data.name || 'Google User',
-          email: data.email || ''
-        }
-        setUser(profile)
-        localStorage.setItem('user', JSON.stringify(profile))
-      } catch (err) {
-        console.error('Failed to fetch Google profile', err)
+        setProfile(await getGoogleProfile(tokenResponse.access_token))
+      } catch {
+        console.error('Failed to fetch Google profile')
       }
     },
   })
@@ -69,15 +56,12 @@ const AuthInnerProvider = ({ children }: { children: ReactNode }) => {
   const loginWithGoogle = () => login()
 
   const logout = () => {
+    setProfile(null)
     googleLogout()
-    setUser(null)
-    localStorage.removeItem('user')
   }
 
   const registerManual = (name: string) => {
-    const manualUser: User = { id: crypto.randomUUID(), name, email: '' }
-    setUser(manualUser)
-    localStorage.setItem('user', JSON.stringify(manualUser))
+    setProfile({ id: crypto.randomUUID(), name, email: '' })
   }
 
   return (

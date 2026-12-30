@@ -1,48 +1,37 @@
-const API_BASE = import.meta.env.VITE_API_URL || 'https://api.fork-it.cc'
+const API_BASE = import.meta.env.VITE_API_URL || ''
 
-export async function getOptions() {
-  const res = await fetch(`${API_BASE}/options`)
-  return res.json()
+export interface Option { id: string; name: string }
+export type Results = Record<string, number>
+
+export function isSessionId(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value)
 }
 
-export async function addOption(name: string) {
-  const res = await fetch(`${API_BASE}/options`, {
+async function request<T>(path: string, body?: object, onConflict?: () => Promise<T>): Promise<T> {
+  const res = await fetch(API_BASE + path, body ? {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name })
-  })
+    body: JSON.stringify(body)
+  } : {})
+  if (res.status === 409 && onConflict) return onConflict()
+  if (!res.ok) throw new Error('Poll request failed')
   return res.json()
 }
 
-export async function updateOption(id: string, name: string) {
-  const res = await fetch(`${API_BASE}/options/${id}`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name })
-  })
-  return res.json()
+export function createSession(options: string[]) {
+  return request<{ id: string }>('/sessions', { options })
 }
 
-export async function deleteOption(id: string) {
-  const res = await fetch(`${API_BASE}/options/${id}`, { method: 'DELETE' })
-  return res.json()
+export function getOptions(sessionId: string) {
+  return request<Option[]>(`/sessions/${sessionId}/options`)
 }
 
-export async function createSession() {
-  const res = await fetch(`${API_BASE}/sessions`, { method: 'POST' })
-  return res.json()
+export function vote(sessionId: string, optionId: string, userId: string) {
+  // The original response may have been lost, or another tab may have voted.
+  return request<{ votes: Results }>(`/sessions/${sessionId}/vote`, { optionId, userId },
+    async () => ({ votes: await getResults(sessionId) }))
 }
 
-export async function vote(sessionId: string, optionId: string, userId: string) {
-  const res = await fetch(`${API_BASE}/sessions/${sessionId}/vote`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ optionId, userId })
-  })
-  return res.json()
-}
-
-export async function getResults(sessionId: string) {
-  const res = await fetch(`${API_BASE}/sessions/${sessionId}/results`)
-  return res.json()
+export function getResults(sessionId: string) {
+  return request<Results>(`/sessions/${sessionId}/results`)
 }
