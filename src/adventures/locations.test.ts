@@ -18,11 +18,20 @@ describe('location entry', () => {
     expect(areaSuggestions('aus').map(area => area.location)).toEqual(['Austin, TX'])
     expect(areaSuggestions('austin texas')).toHaveLength(1)
     expect(matchArea('Austin, MN')).toBeUndefined()
+    expect(matchArea('Austin, TN')).toBeUndefined()
+    expect(matchArea('Austin, TX County')).toBeUndefined()
     expect(resolveArea('Austin, MN')).toEqual({ location: 'Austin, MN', currency: 'USD' })
     expect(resolveArea('London, UK').currency).toBe('GBP')
     expect(resolveArea('London, KY').currency).toBe('USD')
     expect(resolveArea('Bath', 'GBP').currency).toBe('GBP')
   })
+
+  test.each(['austin texsas', 'Austin, Texs', 'Austin Texax', 'Austin Teaxs', 'Autsin TX'])(
+    'recovers a single typo from saved or typed input %s', input => {
+      expect(resolveArea(input, 'GBP')).toEqual(austin)
+      expect(areaSuggestions(input).map(area => area.location)).toEqual(['Austin, TX'])
+    },
+  )
 
   test('switches budgets throughout the itinerary when areas change', () => {
     const us = makePlan({ ...settings, currency: 'GBP', minutes: 180 })

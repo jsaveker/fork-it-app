@@ -20,14 +20,37 @@ function localName(value: string, currency: Currency) {
   return normalize(value).replace(suffix, '')
 }
 
+function oneTypo(a: string, b: string) {
+  if (a.length < b.length) return oneTypo(b, a)
+  if (a.length - b.length > 1 || a === b) return false
+  let i = 0
+  while (a[i] === b[i]) i++
+  if (a.length > b.length) return a.slice(i + 1) === b.slice(i)
+  return a.slice(i + 1) === b.slice(i + 1) ||
+    (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2))
+}
+
+function matches(name: string, alias: string) {
+  const expected = normalize(alias)
+  if (name === expected) return true
+  // Only correct a long word with an exact second word for context.
+  // State codes must always match exactly (Austin, TN is not Austin, TX).
+  const words = name.split(' ')
+  const parts = expected.split(' ')
+  if (words.length !== 2 || parts.length !== 2) return false
+  return parts.some((part, i) => part.length >= 5 && words[1 - i] === parts[1 - i] && oneTypo(words[i], part))
+}
+
 export function matchArea(input: string) {
   return areas.find(area => {
     const name = localName(input, area.currency)
-    return [area.location, ...area.aliases].some(alias => normalize(alias) === name)
+    return [area.location, ...area.aliases].some(alias => matches(name, alias))
   })
 }
 
 export function areaSuggestions(input: string) {
+  const match = matchArea(input)
+  if (match) return [match]
   const prefix = normalize(input)
   return areas.filter(area => [area.location, ...area.aliases].some(alias => normalize(alias).startsWith(prefix)))
 }
